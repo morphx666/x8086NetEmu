@@ -24,8 +24,10 @@ Partial Public Class X8086
             If pendingIntNum <> &HFF Then
                 If mIsHalted Then
                     mIsHalted = False
-                    ' https://docs.oracle.com/cd/E19455-01/806-3773/instructionset-130/index.html
-                    'mRegisters.IP += 1 ' Is this right???
+                    ' While halted, IP stays on the HLT (it is re-executed until an interrupt arrives). The interrupt
+                    ' must return to the instruction after it, or the CPU would halt again right after the IRET and
+                    ' code that waits with STI/HLT (e.g. for a timer tick) would never continue.
+                    mRegisters.IP += 1
                 End If
                 HandleHardwareInterrupt(pendingIntNum, ignoreHooks)
             End If

@@ -20,7 +20,9 @@
 
     Private Sub SystemHalted()
         mIsHalted = True
-        ThrowException("System Halted")
+        ' With interrupts enabled HLT simply waits for the next interrupt (DOS idle loops do this constantly); only
+        ' a HLT with interrupts disabled stops the machine for good
+        If mFlags.IF = 0 Then ThrowException("System Halted")
 
         RaiseEvent EmulationHalted()
 
