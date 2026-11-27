@@ -64,6 +64,10 @@
     ' Floppy disk drives
     Private diskimg() As DiskImage
 
+    ' Disk change line, per drive: raised when a floppy image is inserted, replaced or ejected and reported
+    ' (then lowered) through INT 13h function 16h, so DOS rereads the new disk instead of using its cache
+    Private ReadOnly changeLine(512 - 1) As Boolean
+
     ' Simulation scheduler
     Private sched As Scheduler
 
@@ -149,8 +153,17 @@
             If diskimg(driveNumber) IsNot Nothing Then diskimg(driveNumber).Close()
 
             diskimg(driveNumber) = value
+            If driveNumber < &H80 Then changeLine(driveNumber) = True
         End Set
     End Property
+
+    ' Returns whether the disk in a floppy drive changed since the last call (the change line), and lowers it
+    Public Function ReadChangeLine(driveNumber As Integer) As Boolean
+        If driveNumber < 0 OrElse driveNumber >= changeLine.Length Then Return False
+        Dim changed As Boolean = changeLine(driveNumber)
+        changeLine(driveNumber) = False
+        Return changed
+    End Function
 
     ' Resets the controller
     Public Sub Reset()

@@ -298,20 +298,34 @@ Partial Public Class X8086
                 ret = 0
 
             Case &H15 ' Read DASD Type
-                If dskImg Is Nothing Then
-                    Notify("Invalid Drive Number: Drive {0:000} Not Ready", NotificationReasons.Info, mRegisters.DL)
-                    ret = &HAA ' fixed disk drive not ready
-                    Exit Select
-                End If
-
-                If mRegisters.DL < &H80 Then
-                    ret = &H64
-                Else
-                    mRegisters.CX = dskImg.Sectors \ 256
-                    mRegisters.DX = dskImg.Sectors And &HFF
-                    ret = &H12C
-                End If
+                ' AH = 0 no drive, 1 floppy without change line, 2 floppy with change line, 3 hard disk (CX:DX = sectors)
                 Notify("Drive {0:000} Read DASD Type", NotificationReasons.Info, mRegisters.DL)
+                Dim driveType As Byte
+                If mRegisters.DL < &H80 Then
+                    ' Floppy drives installed, from the BIOS equipment word; their images can be swapped at any time
+                    Dim floppies As Integer = If((RAM8(&H40, &H10) And 1) <> 0, ((RAM8(&H40, &H10) >> 6) And 3) + 1, 0)
+                    driveType = If(mRegisters.DL < floppies, 2, 0)
+                ElseIf dskImg IsNot Nothing AndAlso dskImg.Tracks > 0 Then
+                    Dim totalSectors As UInt32 = CUInt(dskImg.Cylinders) * dskImg.Heads * dskImg.Sectors
+                    mRegisters.CX = totalSectors >> 16
+                    mRegisters.DX = totalSectors And &HFFFF
+                    driveType = 3
+                End If
+                mRegisters.AH = driveType
+                mFlags.CF = 0
+                lastAH(mRegisters.DL) = 0
+                lastCF(mRegisters.DL) = 0
+                Return True
+
+            Case &H16 ' Detect Media Change (floppies with a change line)
+                If mRegisters.DL >= &H80 Then
+                    ret = &H1 ' invalid function for a hard disk
+                ElseIf dskImg Is Nothing OrElse mFloppyController.ReadChangeLine(mRegisters.DL) Then
+                    ret = &H6 ' disk changed (or no disk): DOS must reread it
+                    Notify("Drive {0:000} Media Changed", NotificationReasons.Info, mRegisters.DL)
+                Else
+                    ret = 0
+                End If
 
             Case &H12 ' Controller RAM Diagnostic
                 Notify("Drive {0:000} Controller RAM Diagnostic", NotificationReasons.Info, mRegisters.DL)
