@@ -95,6 +95,22 @@ Public Class DiskImage
         mSectors = -1
         mFileLength = -1
 
+        ' Images shipped with the emulator are kept pristine as "<name>-dist.<ext>": the first time "<name>.<ext>"
+        ' is mounted it is created from that copy, so the emulator never writes to the distributed file (and
+        ' deleting the working copy restores it)
+        If Not IO.File.Exists(mFileName) Then
+            Dim dist As String = IO.Path.Combine(IO.Path.GetDirectoryName(mFileName),
+                                                 IO.Path.GetFileNameWithoutExtension(mFileName) + "-dist" + IO.Path.GetExtension(mFileName))
+            If IO.File.Exists(dist) Then
+                Try
+                    IO.File.Copy(dist, mFileName)
+                    X8086.Notify("DiskImage '{0}': created from '{1}'", X8086.NotificationReasons.Info, mFileName, IO.Path.GetFileName(dist))
+                Catch ex As Exception
+                    X8086.Notify("DiskImage '{0}': unable to create it from '{1}': {2}", X8086.NotificationReasons.Err, mFileName, dist, ex.Message)
+                End Try
+            End If
+        End If
+
         If Not IO.File.Exists(mFileName) Then
             mStatus = ImageStatus.DiskImageNotFound
         Else

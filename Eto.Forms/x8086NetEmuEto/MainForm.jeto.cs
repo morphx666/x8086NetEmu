@@ -129,7 +129,9 @@ namespace x8086NetEmuEto {
             Canvas?.Focus();
         }
 
-        // settings.dat isn't part of the repository: a fresh clone (or a deleted file) starts from these defaults
+        // settings.dat isn't part of the repository: a fresh clone (or a deleted file) starts from these defaults.
+        // C: is the bundled FreeDOS disk; its working copy, disks/freedos.img, is created from freedos-dist.img
+        // the first time it's mounted (see DiskImage).
         private const string DefaultSettings = """
             <?xml version="1.0" encoding="utf-8"?>
             <settings>
@@ -137,7 +139,14 @@ namespace x8086NetEmuEto {
               <clockSpeed>4770000</clockSpeed>
               <videoZoom>2</videoZoom>
               <floppies />
-              <disks />
+              <disks>
+                <disk>
+                  <letter>C</letter>
+                  <index>128</index>
+                  <image>./disks/freedos.img</image>
+                  <readOnly>False</readOnly>
+                </disk>
+              </disks>
               <extras>
                 <consoleVisible>false</consoleVisible>
                 <debuggerVisible>false</debuggerVisible>

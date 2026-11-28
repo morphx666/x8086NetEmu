@@ -11,7 +11,7 @@ A cycle-scheduled 8088/8086/80186 PC emulator written in VB.NET. It boots real R
 - **Video:** CGA, and a register-level VGA running a real VGA BIOS (standard VGA modes).
 - **Sound:** PC speaker, AdLib (OPL2) and Sound Blaster 2.0.
 - **Input:** keyboard, plus a Microsoft serial mouse on COM1.
-- **Storage:** floppy and hard disk images. The Disk Explorer (FAT12/FAT16) supports drag & drop to and from the host.
+- **Storage:** floppy and hard disk images, with a ready-to-boot FreeDOS hard disk included. The Disk Explorer (FAT12/FAT16) supports drag & drop to and from the host.
 - **Tools:** debugger, log console, and text copy/paste in any video mode.
 
 ![Debugger](docs/debugger.png)
@@ -50,6 +50,8 @@ dotnet run --project Eto.Forms/x8086NetEmuEto.Mac
 The bundled BASS sound library is Intel-only, so on Apple Silicon the emulator runs without sound. To enable it, download the macOS BASS package from [un4seen](https://www.un4seen.com/) and copy its `libbass.dylib` to `x8086NetEmu/Bass/macosx/arm64/`.
 
 ROMs, disk images and `settings.dat` live in the `Release` folder.
+
+On the first run the emulator boots a bundled FreeDOS 1.4 hard disk, which includes a few free games (type `GAMES`). It runs at a real PC/XT's 4.77 MHz by default, so booting takes about a minute; you can raise the clock speed from the menu. See [Release/disks/README.md](Release/disks/README.md) for what's on the disk and how to reset it.
 
 Precompiled binaries are available in [releases](https://github.com/morphx666/x8086NetEmu/releases).
 

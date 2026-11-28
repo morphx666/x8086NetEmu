@@ -32,6 +32,9 @@ install or update .NET". Publish with `-p:OutputPath=<some temp folder>\` (plus 
 The launchers set `RollForward=Major`, so dev builds also run where only a newer .NET is installed.
 The running emulator resolves ROMs, fonts, `settings.dat`, and disk images relative
 to this folder via `X8086.BasePath` + `X8086.FixPath(...)`; ROMs are expected under `Release\roms\`.
+`Release\disks\freedos-dist.img` is the bundled FreeDOS disk (see `Release\disks\README.md`); the default settings mount
+`disks\freedos.img`, which `DiskImage` creates from the `-dist` copy on first use. Never mount or modify the `-dist`
+file itself; rebuild it inside the emulator and keep the README's contents list in sync.
 
 ## Running the CPU conformance tests
 
