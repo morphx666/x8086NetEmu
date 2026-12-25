@@ -20,6 +20,7 @@ namespace x8086NetEmuEto.Renderers {
         private readonly Drawable renderControl;
         private readonly CGAAdapter videoAdapter;
         private PointF lastMouseLocation;
+        private bool hasLastLocation;
         // The host pointer was asked to move to the center of the surface, but no event has shown it there yet
         private bool warpPending;
         private bool warpRequested; // Already asked since the pointer was last near the center
@@ -152,6 +153,7 @@ namespace x8086NetEmuEto.Renderers {
 
         private void OnMouseLeave(object sender, MouseEventArgs e) {
             escaped = false;
+            if(!HostPointer.CanMove && isMouseOver) ReleaseMouse();
         }
 
         private void CaptureInput(PointF location) {
@@ -164,9 +166,12 @@ namespace x8086NetEmuEto.Renderers {
             escaped = false;
             warpPending = false;
             warpRequested = false;
-            lastMouseLocation = location;
-            pendingDeltaX = 0;
-            pendingDeltaY = 0;
+            if(HostPointer.CanMove || !hasLastLocation) {
+                lastMouseLocation = location;
+                pendingDeltaX = 0;
+                pendingDeltaY = 0;
+            } // else: the next move includes the distance covered outside, so the guest pointer keeps matching the host's
+            hasLastLocation = true;
             virtualPointer = location;
             pushX = pushY = 0;
             pushDirX = pushDirY = 0;
@@ -177,7 +182,7 @@ namespace x8086NetEmuEto.Renderers {
             isCapturing = true;
             try {
                 renderControl.Focus();
-                renderControl.CaptureMouse();
+                if(HostPointer.CanMove) renderControl.CaptureMouse();
             } finally {
                 isCapturing = false;
             }
@@ -259,7 +264,7 @@ namespace x8086NetEmuEto.Renderers {
                 float hostDeltaY = e.Location.Y - lastMouseLocation.Y;
                 lastMouseLocation = e.Location;
 
-                if(TryCornerEscape(hostDeltaX, hostDeltaY)) {
+                if(HostPointer.CanMove && TryCornerEscape(hostDeltaX, hostDeltaY)) {
                     e.Handled = true;
                     return;
                 }
@@ -352,6 +357,7 @@ namespace x8086NetEmuEto.Renderers {
         // movement in that direction would silently stop. Warp it back to the center of the surface
         // whenever it drifts too far (see warpPending for how the jump is told apart from real movement).
         private void RecenterHostCursor(PointF location) {
+            if(!HostPointer.CanMove) return;
             SizeF size = renderControl.Size;
             if(size.Width <= 0 || size.Height <= 0) return;
 
