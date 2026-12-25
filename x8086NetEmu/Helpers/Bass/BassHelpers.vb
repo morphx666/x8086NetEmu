@@ -3,42 +3,55 @@ Imports System.Runtime.InteropServices
 Imports ManagedBass
 
 Public Class BassHelpers
-    Public Shared Function Setup() As Boolean
-        Dim result As Boolean = False
-        Dim platform As String = HostRuntime.Platform.ToString().ToLower()
-        Dim architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLower()
+    Private Shared ReadOnly libraryPath As String = GetLibraryPath()
 
-        If platform.StartsWith("arm") Then
-            architecture = If(platform.EndsWith("hard"), "hardfp", "softfp")
-            platform = "arm"
+    ' Shared constructors run once per process, and a resolver can only be set once per assembly
+    Shared Sub New()
+        NativeLibrary.SetDllImportResolver(GetType(Bass).Assembly, AddressOf ResolveLibrary)
+    End Sub
+
+    ' Load BASS straight from its Bass\<platform>\<architecture> folder
+    Private Shared Function ResolveLibrary(libraryName As String, assembly As Reflection.Assembly, searchPath As DllImportSearchPath?) As IntPtr
+        If libraryName = "bass" AndAlso File.Exists(libraryPath) Then Return NativeLibrary.Load(libraryPath)
+        Return IntPtr.Zero ' Use the default search
+    End Function
+
+    ' The library must match the architecture of the process, which can differ from the one of the OS
+    Private Shared Function GetLibraryPath() As String
+        Dim platform As String
+        Dim architecture As String = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()
+        Dim fileName As String
+
+        If OperatingSystem.IsWindows() Then
+            platform = "windows"
+            fileName = "bass.dll"
+        ElseIf OperatingSystem.IsMacOS() Then
+            platform = "macosx"
+            fileName = "libbass.dylib"
+        Else
+            platform = "linux"
+            fileName = "libbass.so"
+
+            If RuntimeInformation.ProcessArchitecture = Runtime.InteropServices.Architecture.Arm Then
+                platform = "arm"
+                ' The hard-float loader only exists on hard-float systems
+                architecture = If(File.Exists("/lib/ld-linux-armhf.so.3"), "hardfp", "softfp")
+            End If
         End If
 
         ' Resolve against the executable's folder (not the process working directory, which differs
-        ' between Visual Studio, dotnet run, shortcuts, etc.). The native library is copied next to
-        ' the executable, which is where the native loader looks for it.
-        Dim appPath As String = AppContext.BaseDirectory
-        Dim path As String = IO.Path.GetFullPath(IO.Path.Combine(appPath, "Bass", platform, architecture))
+        ' between Visual Studio, dotnet run, shortcuts, etc.)
+        Return IO.Path.Combine(AppContext.BaseDirectory, "Bass", platform, architecture, fileName)
+    End Function
 
-        If Not Directory.Exists(path) Then
-            X8086.Notify($"Sound disabled: there is no BASS library for {platform} {architecture} (expected in {path})", X8086.NotificationReasons.Warn)
-            Return False
+    Public Shared Function Setup() As Boolean
+        Dim result As Boolean = File.Exists(libraryPath)
+
+        If result Then
+            X8086.Notify($"Bass Library: {libraryPath}", X8086.NotificationReasons.Info)
+        Else
+            X8086.Notify($"Sound disabled: there is no BASS library for this platform (expected at {libraryPath})", X8086.NotificationReasons.Warn)
         End If
-
-        Dim bassLib As FileInfo = Nothing
-        Try
-            bassLib = New DirectoryInfo(path).GetFiles()(0)
-            If bassLib.Exists Then
-                Dim fileName As String = IO.Path.GetFullPath(IO.Path.Combine(appPath, bassLib.Name))
-                If Not File.Exists(fileName) Then File.Copy(bassLib.FullName, fileName, False)
-                result = True
-            Else
-                X8086.Notify($"The BASS library needed for this platform was not found at:{Environment.NewLine}{bassLib.FullName}", X8086.NotificationReasons.Warn)
-            End If
-        Catch ex As Exception
-            X8086.Notify($"Exception copying required BASS library:{Environment.NewLine}{ex}", X8086.NotificationReasons.Err)
-        End Try
-
-        X8086.Notify($"Bass Library: {If(bassLib Is Nothing, "Unknown", bassLib.Name)} ({platform} {architecture})", X8086.NotificationReasons.Info)
 
         If result Then
             X8086.Notify("Initializing Bass", X8086.NotificationReasons.Info)
