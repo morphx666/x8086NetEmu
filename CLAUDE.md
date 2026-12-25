@@ -102,7 +102,10 @@ The repo is mid-upgrade. Guidance that overrides appearances in the tree:
   On macOS this works without Eto's `CaptureMouse` (`HostPointer.UseCapture`): it swallows the clicks meant for dialogs
   and menus. There the mouse is captured only while the emulator window is active.
 - **Mouse speed:** host pixels are divided by the video Zoom before being sent as mickeys, so the guest
-  pointer tracks the host pointer's on-screen speed; `MOUSE_SPEED` in `EtoVideoInputController` scales it.
+  pointer tracks the host pointer's on-screen speed; `MachineSettings.MouseSpeed` (Settings > Peripherals > Mouse) scales it.
+- **Full screen:** `Renderers/FullScreen.cs` holds the state; GTK and macOS launchers replace `FullScreen.Set` with the
+  native mode. While active, video adapters must not resize the window: `MainForm.ApplyZoom` picks the Zoom that fits
+  and centers the canvas with the padding of `Surface`. `settings.Zoom` always stays the windowed zoom.
 - **Tool windows** live in `Eto.Forms/x8086NetEmuEto/Tools/` (Debugger, Console/log viewer, Settings,
   Disk Explorer, text copy/paste helpers). The debugger captures CPU state on the emulation thread inside
   `InstructionDecoded` (never decode from the UI while the CPU may be executing — `Decode` borrows CS:IP).
@@ -111,8 +114,8 @@ The repo is mid-upgrade. Guidance that overrides appearances in the tree:
   Video presenters expose input/frame access to these tools through `IEtoVideoAdapter`.
 - **Machine setup:** `MachineSettings.cs` is an immutable record of the whole configuration and loads/saves
   `settings.dat` (keep the existing element names, the legacy frontends share the file; unknown elements are kept).
-  `Tools/SettingsDialog.cs` edits it (tabs Machine, Peripherals, Drives). `MainForm` applies floppies, clock, speed
-  and zoom live; `MachineSettings.ChangesNeedingRestart` lists the rest. A new option goes in those three places.
+  `Tools/SettingsDialog.cs` edits it (tabs Machine, Peripherals, Drives). `MainForm` applies floppies, clock, speed,
+  zoom and mouse sensitivity live; `MachineSettings.ChangesNeedingRestart` lists the rest. A new option goes in those three places.
 - **Dark theme (default):** `x8086NetEmuEto/Theme.cs` holds the palette; call `Theme.Apply(window)` after building
   a window's content (then set any special colors, or mark controls with `Theme.Keep`). Native chrome is themed
   per launcher: `x8086NetEmuEto.Wpf/DarkTheme.cs` (WPF styles, including styles for Eto's control subclasses, and

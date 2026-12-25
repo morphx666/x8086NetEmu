@@ -25,6 +25,9 @@ namespace x8086NetEmuEto {
         public const int FirstHardDisk = 128;
         public const string DefaultBios = "./roms/pcxtbios.rom";
 
+        // The zoom levels offered in the menu and in the Settings window
+        public static readonly ImmutableArray<double> ZoomLevels = [0.25, 0.5, 1, 1.5, 2, 2.5, 3, 4];
+
         public MachineTypes Machine { get; init; } = MachineTypes.Auto;
         public string Bios { get; init; } = DefaultBios;
         public bool RomBasic { get; init; } = true;
@@ -39,6 +42,7 @@ namespace x8086NetEmuEto {
         public int SoundBlasterIrq { get; init; } = 5;
         public int SoundBlasterDma { get; init; } = 1;
         public bool Mouse { get; init; } = true;
+        public double MouseSpeed { get; init; } = 1; // 1 = the guest pointer moves as fast as the host's
 
         public bool EmulateInt13 { get; init; } = true;
         // By BIOS drive number: 0 = A:, 1 = B:, 128 = C:, 129 = D:...
@@ -166,6 +170,7 @@ namespace x8086NetEmuEto {
                 SoundBlasterIrq = Int(machine, "soundBlasterIrq", 0) is int irq and (3 or 5 or 7) ? irq : def.SoundBlasterIrq,
                 SoundBlasterDma = Int(machine, "soundBlasterDma", 0) is int dma and (1 or 3) ? dma : def.SoundBlasterDma,
                 Mouse = Bool(machine, "mouse", def.Mouse),
+                MouseSpeed = Math.Clamp(Number(machine, "mouseSpeed", def.MouseSpeed), 0.1, 5),
                 EmulateInt13 = Bool(extras, "emulateINT13", def.EmulateInt13),
                 Drives = drives
             };
@@ -191,6 +196,7 @@ namespace x8086NetEmuEto {
                 Set(machine, "soundBlasterIrq", SoundBlasterIrq);
                 Set(machine, "soundBlasterDma", SoundBlasterDma);
                 Set(machine, "mouse", Mouse);
+                Set(machine, "mouseSpeed", MouseSpeed);
 
                 Child(xml, "floppies").ReplaceNodes(Drives.Where(d => d.Key < FirstHardDisk).Select(d => DriveElement("floppy", d.Key, d.Value)));
                 Child(xml, "disks").ReplaceNodes(Drives.Where(d => d.Key >= FirstHardDisk).Select(d => DriveElement("disk", d.Key, d.Value)));

@@ -16,6 +16,7 @@ using x8086NetEmuEto.Tools;
 namespace x8086NetEmuEto {
     public class MainForm : Form {
         private X8086 cpu;
+        protected Panel Surface;   // Fills the window; in full screen, its padding centers the Canvas
         protected Drawable Canvas;
         // Resolve ROMs, fonts, settings.dat and disk images relative to the executable's folder,
         // not the process working directory (which differs between Visual Studio, dotnet run,
@@ -29,6 +30,7 @@ namespace x8086NetEmuEto {
         private DebuggerForm debugger;
         private ConsoleForm console;
         private bool isClosing;
+        private bool startFullScreen;
 
         // Text selection (Copy Text)
         private ScreenText selectionText;
@@ -55,6 +57,12 @@ namespace x8086NetEmuEto {
 
             // On macOS the surface doesn't lose the focus when another window or a dialog becomes active
             if(Platform.IsMac) LostFocus += (s, e) => ReleaseInput();
+
+            Surface.SizeChanged += (s, e) => { if(FullScreen.IsActive) Application.Instance.AsyncInvoke(ApplyZoom); };
+            FullScreen.Changed += () => {
+                ReleaseInput(); // The surface moves under the pointer
+                Application.Instance.AsyncInvoke(ApplyZoom);
+            };
 
             X8086.BasePath = basePath; // Needed to find settings.dat before there is a machine
             settings = MachineSettings.Load();
@@ -136,7 +144,8 @@ namespace x8086NetEmuEto {
             if(e.Cancel) return;
 
             isClosing = true;
-            SaveExtras(("consoleVisible", console != null), ("debuggerVisible", debugger != null));
+            SaveExtras(("consoleVisible", console != null), ("debuggerVisible", debugger != null),
+                       ("fullScreen", FullScreen.IsActive), ("lastZoomLevel", settings.Zoom)); // The legacy frontend needs both
             EndTextSelection(false);
             debugger?.Close();
             console?.Close();
@@ -155,14 +164,53 @@ namespace x8086NetEmuEto {
             // handler in EtoVideoInputController receives keys without requiring the pointer
             // to hover over the Canvas first.
             Canvas?.Focus();
+
+            if(startFullScreen) Application.Instance.AsyncInvoke(() => FullScreen.Set(this, true));
         }
 
         // The settings that can change while the machine runs (besides the floppies)
         private void ApplyLiveSettings() {
             cpu.SimulationMultiplier = settings.Speed;
             cpu.Clock = settings.Clock;
-            if(cpu.VideoAdapter.Zoom != settings.Zoom) cpu.VideoAdapter.Zoom = settings.Zoom;
+            if(FullScreen.IsActive || cpu.VideoAdapter.Zoom != settings.Zoom) ApplyZoom();
+            if(cpu.VideoAdapter is IEtoVideoAdapter eva) eva.InputController.MouseSpeed = settings.MouseSpeed;
         }
+
+        // In a window, the Zoom sets the window's size. In full screen the size is given: use the Zoom that fits.
+        private void ApplyZoom() {
+            if(isClosing || cpu?.VideoAdapter == null) return;
+
+            if(!FullScreen.IsActive) {
+                Surface.Padding = Padding.Empty;
+                cpu.VideoAdapter.Zoom = settings.Zoom;
+            } else {
+                Size screen = Surface.Size;
+                if(screen.Width <= 0 || screen.Height <= 0) return;
+
+                double zoom = Math.Min(screen.Width / 640.0, screen.Height / 400.0);
+                int x = screen.Width - (int)Math.Round(640 * zoom);
+                int y = screen.Height - (int)Math.Round(400 * zoom);
+                Surface.Padding = new Padding(x / 2, y / 2, x - x / 2, y - y / 2);
+                if(cpu.VideoAdapter.Zoom != zoom) cpu.VideoAdapter.Zoom = zoom;
+            }
+            SetTitleText();
+        }
+
+        // Chosen by the user from the menu or the keyboard. Leaves the full screen, as the zoom only applies to the window.
+        private void SetZoom(double zoom) {
+            settings = settings with { Zoom = zoom };
+            settings.Save();
+
+            if(FullScreen.IsActive) {
+                FullScreen.Set(this, false);
+            } else {
+                ApplyZoom();
+            }
+        }
+
+        private void StepZoom(double step) => SetZoom(Math.Clamp(settings.Zoom + step, 0.25, 4));
+
+        private void ToggleFullScreen() => FullScreen.Set(this, !FullScreen.IsActive);
 
         // Mounts (or ejects) a drive's image as set in the settings
         private void MountDrive(int index) {
@@ -198,8 +246,14 @@ namespace x8086NetEmuEto {
 
             if(cpu.VideoAdapter is IEtoVideoAdapter eva && eva.InputController != null) {
                 eva.InputController.HotKeyPressed += key => {
-                    if(key == Keys.C) BeginTextSelection();
-                    else if(key == Keys.V) PasteText();
+                    switch(key) {
+                        case Keys.C: BeginTextSelection(); break;
+                        case Keys.V: PasteText(); break;
+                        case Keys.Enter: ToggleFullScreen(); break;
+                        case Keys.Add: StepZoom(0.25); break;
+                        case Keys.Subtract: StepZoom(-0.25); break;
+                        case Keys.D0: SetZoom(1); break;
+                    }
                 };
             }
         }
@@ -228,6 +282,7 @@ namespace x8086NetEmuEto {
                 XElement extras = XDocument.Load(X8086.FixPath("settings.dat")).Element("settings")?.Element("extras");
                 if(bool.TryParse(extras?.Element("consoleVisible")?.Value, out bool c) && c) ShowConsole();
                 if(bool.TryParse(extras?.Element("debuggerVisible")?.Value, out bool d) && d) ShowDebugger();
+                startFullScreen = bool.TryParse(extras?.Element("fullScreen")?.Value, out bool f) && f;
             } catch {
                 // No settings: nothing to restore
             }
@@ -428,7 +483,7 @@ namespace x8086NetEmuEto {
                             "Shift + Alt + Home",
                             cpu.Clock / X8086.MHz,
                             cpu.SimulationMultiplier * 100,
-                            $"{cpu.VideoAdapter?.Name.Split(' ')[0]} Mode {cpu.VideoAdapter?.VideoMode:X2}{(cpu.VideoAdapter?.MainMode == VideoAdapter.MainModes.Text ? "T" : "G")} | Zoom {cpu.VideoAdapter?.Zoom * 100}%",
+                            $"{cpu.VideoAdapter?.Name.Split(' ')[0]} Mode {cpu.VideoAdapter?.VideoMode:X2}{(cpu.VideoAdapter?.MainMode == VideoAdapter.MainModes.Text ? "T" : "G")} | Zoom {cpu.VideoAdapter?.Zoom * 100:0.#}%",
                             cpu.MIPs,
                             (cpu.IsHalted ? "Halted" : (cpu.DebugMode ? "Debugging" : (cpu.IsPaused ? "Paused" : "Running"))),
                             (runningApp != "" ? $" | {runningApp}" : ""));
@@ -525,7 +580,8 @@ namespace x8086NetEmuEto {
             cm.Items.Add(new ButtonMenuItem() { Text = "Settings...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings)) });
 
             ButtonMenuItem emulator = new() { Text = "Emulator" };
-            AddEmulatorItems(emulator.Items);
+            Action updateChecks = AddEmulatorItems(emulator.Items);
+            cm.Opening += (s, e) => updateChecks();
             emulator.Items.Add(new SeparatorMenuItem());
             emulator.Items.Add(new ButtonMenuItem() { Text = "Exit", Command = new Command((s, e) => Application.Instance.Quit()) });
             cm.Items.Add(emulator);
@@ -555,7 +611,8 @@ namespace x8086NetEmuEto {
 
             // Eto's own menus: File = 100, Edit = 200, Window = 900
             SubMenuItem emulator = new() { Text = "Emulator", Order = 300 };
-            AddEmulatorItems(emulator.Items);
+            Action updateChecks = AddEmulatorItems(emulator.Items);
+            emulator.Opening += (s, e) => updateChecks();
             SubMenuItem tools = new() { Text = "Tools", Order = 400 };
             AddToolsItems(tools.Items);
 
@@ -575,14 +632,36 @@ namespace x8086NetEmuEto {
             eva.InputController.ReleaseMouse();
         }
 
-        private void AddEmulatorItems(MenuItemCollection items) {
+        // Returns an action that updates the items' check marks, to be called when the menu opens
+        private Action AddEmulatorItems(MenuItemCollection items) {
             items.Add(new ButtonMenuItem() { Text = "Soft Reset (CTRL+ALT+DEL)", Command = new Command((s, e) => SoftReset()) });
             items.Add(new ButtonMenuItem() { Text = "Hard Reset", Command = new Command((s, e) => HardReset()) });
 
             items.Add(new SeparatorMenuItem());
 
+            SubMenuItem zoom = new() { Text = "Zoom" };
+            List<(CheckMenuItem Item, double Zoom)> levels = [];
+            foreach(double level in MachineSettings.ZoomLevels) {
+                CheckMenuItem item = new() { Text = $"{level * 100:0.#}%", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => SetZoom(level))) };
+                levels.Add((item, level));
+                zoom.Items.Add(item);
+            }
+            zoom.Items.Add(new SeparatorMenuItem());
+            zoom.Items.Add(new ButtonMenuItem() { Text = "Zoom In (Shift+Alt+Plus)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => StepZoom(0.25))) });
+            zoom.Items.Add(new ButtonMenuItem() { Text = "Zoom Out (Shift+Alt+Minus)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => StepZoom(-0.25))) });
+            items.Add(zoom);
+            CheckMenuItem fullScreen = new() { Text = "Full Screen (Shift+Alt+Enter)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(ToggleFullScreen)) };
+            items.Add(fullScreen);
+
+            items.Add(new SeparatorMenuItem());
+
             items.Add(new ButtonMenuItem() { Text = "Load State...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => ShowComingSoon("Load State"))) });
             items.Add(new ButtonMenuItem() { Text = "Save State...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => ShowComingSoon("Save State"))) });
+
+            return () => {
+                foreach((CheckMenuItem item, double level) in levels) item.Checked = !FullScreen.IsActive && Math.Abs(level - settings.Zoom) < 0.001;
+                fullScreen.Checked = FullScreen.IsActive;
+            };
         }
 
         private void ShowComingSoon(string feature) {

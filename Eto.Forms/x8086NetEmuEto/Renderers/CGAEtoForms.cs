@@ -100,7 +100,7 @@ namespace x8086NetEmuEto.Renderers {
                 await Task.Delay(250);
 
                 Application.Instance.Invoke(() => {
-                    if(frm.ClientSize.Width != frmSize.Width || frm.ClientSize.Height != frmSize.Height) {
+                    if(!FullScreen.IsActive && (frm.ClientSize.Width != frmSize.Width || frm.ClientSize.Height != frmSize.Height)) {
                         frm.ClientSize = frmSize;
                     }
 

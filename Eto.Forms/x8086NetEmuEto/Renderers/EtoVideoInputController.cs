@@ -10,8 +10,8 @@ namespace x8086NetEmuEto.Renderers {
         private static readonly Cursor HiddenCursor = new(new Bitmap(16, 16, PixelFormat.Format32bppRgba, new int[16 * 16]), PointF.Empty);
 
         // Mouse speed multiplier. At 1.0 the guest pointer moves the same distance on screen as the host
-        // pointer would (with the DOS driver's default mickey/pixel ratios); raise or lower to taste.
-        private const float MOUSE_SPEED = 1.0f;
+        // pointer would (with the DOS driver's default mickey/pixel ratios). Set from the settings.
+        public double MouseSpeed { get; set; } = 1;
 
         // How far (in host pixels, per axis, as a fraction of the surface's smaller side) the pointer must
         // be pushed past a corner of the emulator surface to release the mouse capture.
@@ -41,7 +41,9 @@ namespace x8086NetEmuEto.Renderers {
         private readonly HashSet<Keys> heldKeys = [];
         private bool suspended;
 
-        // Raised (on the UI thread) for the frontend's Shift+Alt+<key> hotkeys other than the menu (C, V)
+        private bool isEnterHeld; // Ignores the auto-repeat of Shift+Alt+Enter
+
+        // Raised (on the UI thread) for the frontend's Shift+Alt+<key> hotkeys other than the menu (see HotKey)
         public event Action<Keys> HotKeyPressed;
 
         public EtoVideoInputController(Drawable renderControl, CGAAdapter videoAdapter) {
@@ -90,10 +92,11 @@ namespace x8086NetEmuEto.Renderers {
         private void OnKeyDown(object sender, KeyEventArgs e) {
             if(suspended) return;
 
-            if(e.Shift && e.Alt && (e.Key == Keys.C || e.Key == Keys.V)) {
+            Keys hotKey = HotKey(e);
+            if(hotKey != Keys.None) {
                 ReleaseKeys();
-                Keys key = e.Key;
-                Application.Instance.AsyncInvoke(() => HotKeyPressed?.Invoke(key));
+                if(hotKey != Keys.Enter || !isEnterHeld) Application.Instance.AsyncInvoke(() => HotKeyPressed?.Invoke(hotKey));
+                if(hotKey == Keys.Enter) isEnterHeld = true;
                 e.Handled = true;
                 return;
             }
@@ -121,9 +124,29 @@ namespace x8086NetEmuEto.Renderers {
             e.Handled = true;
         }
 
+        // The hotkey being pressed: C, V, Enter, Add, Subtract or D0 (the last three from the main keyboard or the keypad)
+        private static Keys HotKey(KeyEventArgs e) {
+            if(!e.Shift || !e.Alt) return Keys.None;
+            return e.Key switch {
+                Keys.C or Keys.V or Keys.Enter => e.Key,
+                Keys.Add or Keys.Equal => Keys.Add,
+                Keys.Subtract or Keys.Minus => Keys.Subtract,
+                Keys.D0 or Keys.Keypad0 or Keys.Insert => Keys.D0, // With Shift, the keypad's 0 arrives as Insert
+                // GTK reports the shifted character, which has no Eto key
+                Keys.None => e.KeyChar switch {
+                    '+' => Keys.Add,
+                    '_' => Keys.Subtract,
+                    ')' => Keys.D0,
+                    _ => Keys.None
+                },
+                _ => Keys.None
+            };
+        }
+
         private void ShowMenu() => renderControl.ParentWindow?.ContextMenu?.Show(renderControl);
 
         private void OnKeyUp(object sender, KeyEventArgs e) {
+            if(e.Key == Keys.Enter) isEnterHeld = false;
             if(suspended) return;
             heldKeys.Remove(e.Key);
             videoAdapter.HandleKeyUp(videoAdapter, new Adapter.XKeyEventArgs(KeyToInt(e.Key), KeyToInt(e.Modifiers)));
@@ -133,6 +156,7 @@ namespace x8086NetEmuEto.Renderers {
         private void OnLostFocus(object sender, EventArgs e) {
             // Any key still down when focus leaves (menu, Alt+Tab, dialog) will never get its
             // key-up delivered here, so release it in the guest now.
+            isEnterHeld = false;
             ReleaseKeys();
         }
 
@@ -292,7 +316,7 @@ namespace x8086NetEmuEto.Renderers {
                 // vertically), so dividing by Zoom makes the guest pointer track the host pointer's on-screen
                 // speed in every video mode (text included). Without it everything moved Zoom times too fast.
                 double zoom = videoAdapter.Zoom > 0 ? videoAdapter.Zoom : 1;
-                float scale = (float)(MOUSE_SPEED / zoom);
+                float scale = (float)(MouseSpeed / zoom);
 
                 // Keep the fractional part for the next event instead of truncating it away, otherwise
                 // slow movements (and scaled displays) never add up to a single mickey

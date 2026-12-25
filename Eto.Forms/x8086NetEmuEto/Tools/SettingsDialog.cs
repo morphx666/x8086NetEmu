@@ -71,6 +71,7 @@ namespace x8086NetEmuEto.Tools {
         private readonly Choice<int> soundIrq;
         private readonly Choice<int> soundDma;
         private readonly CheckBox mouse = new() { Text = "Microsoft serial mouse on COM1" };
+        private readonly Choice<double> mouseSpeed;
 
         private readonly DriveRow[] drives = [.. new[] { 0, 1, 128, 129 }.Select(i => new DriveRow { Index = i })];
         private readonly CheckBox int13 = new() { Text = "Fast disk access (emulate the BIOS disk services, INT 13h)" };
@@ -99,10 +100,11 @@ namespace x8086NetEmuEto.Tools {
             speed = new(Changed, [.. new[] { 0.25, 0.5, 1, 1.5, 2 }.Select(v => ($"{v:P0}", v))]);
             memory = new(Changed, [.. new[] { 64, 128, 256, 384, 512, 640 }.Select(kb => ($"{kb} KB", kb))]);
             video = new(Changed, ("VGA (with a Tseng ET4000 BIOS)", VideoCards.VGA), ("CGA", VideoCards.CGA));
-            zoom = new(Changed, [.. new[] { 1, 1.5, 2, 2.5, 3 }.Select(v => ($"{v:P0}", v))]);
+            zoom = new(Changed, [.. MachineSettings.ZoomLevels.Select(v => ($"{v:P0}", v))]);
             sound = new(Changed, ("None (PC speaker only)", SoundCards.None), ("AdLib", SoundCards.AdLib), ("Sound Blaster 2.0 (includes AdLib)", SoundCards.SoundBlaster));
             soundIrq = new(Changed, ("3", 3), ("5", 5), ("7", 7));
             soundDma = new(Changed, ("1", 1), ("3", 3));
+            mouseSpeed = new(Changed, [.. new[] { 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.25, 1.5, 2 }.Select(v => ($"{v:P0}", v))]);
             foreach(DropDown d in new[] { soundIrq.Control, soundDma.Control }) d.Width = 80;
             foreach(CheckBox c in new[] { romBasic, mouse, int13 }) c.CheckedChanged += (s, e) => Changed();
 
@@ -177,7 +179,9 @@ namespace x8086NetEmuEto.Tools {
             Group("Sound",
                 Row("Card:", sound.Control),
                 Row("Sound Blaster:", new Label { Text = "IRQ" }, soundIrq.Control, new Label { Text = "DMA" }, soundDma.Control, Hint("Address 220h"))),
-            Group("Input", Row("Mouse:", mouse)));
+            Group("Mouse",
+                Row("Type:", mouse),
+                Row("Sensitivity:", mouseSpeed.Control, Hint("At 100% it moves as fast as the host's pointer"))));
 
         private Control BuildDrivesPage() {
             TableLayout table = new() { Spacing = new Size(6, 8), Padding = 10 };
@@ -321,6 +325,7 @@ namespace x8086NetEmuEto.Tools {
             soundIrq.Value = s.SoundBlasterIrq;
             soundDma.Value = s.SoundBlasterDma;
             mouse.Checked = s.Mouse;
+            mouseSpeed.Select(v => Math.Abs(v - s.MouseSpeed) < 0.001, $"{s.MouseSpeed:P0}", s.MouseSpeed);
             int13.Checked = s.EmulateInt13;
 
             updating = false;
@@ -344,6 +349,7 @@ namespace x8086NetEmuEto.Tools {
                 SoundBlasterIrq = soundIrq.Value,
                 SoundBlasterDma = soundDma.Value,
                 Mouse = mouse.Checked == true,
+                MouseSpeed = mouseSpeed.Value,
                 EmulateInt13 = int13.Checked == true
             };
             UpdateState();
@@ -364,6 +370,8 @@ namespace x8086NetEmuEto.Tools {
             updating = false;
 
             soundIrq.Control.Enabled = soundDma.Control.Enabled = Settings.Sound == SoundCards.SoundBlaster;
+
+            mouseSpeed.Control.Enabled = Settings.Mouse;
 
             bool is5150 = Settings.Model == X8086.Models.IBMPC_5150;
             if(!MachineSettings.IsSystemBios(X8086.FixPath(Settings.Bios))) {

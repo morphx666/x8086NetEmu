@@ -46,6 +46,7 @@ namespace x8086NetEmuEto.Renderers {
         protected override void ResizeRenderControl() {
             Size frmSize = new((int)(640 * Zoom), (int)(400 * Zoom));
             Application.Instance.AsyncInvoke(() => {
+                if(FullScreen.IsActive) return;
                 if(renderControl?.FindParent(typeof(Window)) is Window frm && frm.ClientSize != frmSize) frm.ClientSize = frmSize;
             });
         }

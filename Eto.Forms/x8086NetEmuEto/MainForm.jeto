@@ -4,14 +4,14 @@
 	"ClientSize": "1024, 768",
 	"Maximizable": "false",
 	"Content": {
-		"$type": "DynamicLayout",
-		"Rows": [
-			{
-				"$type": "Drawable",
-				"$name": "Canvas",
-				"CanFocus": "true",
-				"BackgroundColor": "Black"
-			}
-		]
+		"$type": "Panel",
+		"$name": "Surface",
+		"BackgroundColor": "Black",
+		"Content": {
+			"$type": "Drawable",
+			"$name": "Canvas",
+			"CanFocus": "true",
+			"BackgroundColor": "Black"
+		}
 	}
 }

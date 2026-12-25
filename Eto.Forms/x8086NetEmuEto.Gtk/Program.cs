@@ -25,7 +25,23 @@ namespace x8086NetEmuEto.Gtk {
                 // Theme without a dark variant: Theme.Apply still darkens the windows themselves
             }
 
+            FullScreen.Set = SetFullScreen;
+
             app.Run(new MainForm());
+        }
+
+        private static bool isWatchingFullScreen;
+
+        private static void SetFullScreen(Form form, bool active) {
+            global::Gtk.Window window = (global::Gtk.Window)form.ControlObject;
+            if(!isWatchingFullScreen) {
+                isWatchingFullScreen = true;
+                // Also tells when the user leaves it through the window manager
+                window.WindowStateEvent += (s, e) => {
+                    if(e.Event.ChangedMask.HasFlag(Gdk.WindowState.Fullscreen)) FullScreen.OnChanged(e.Event.NewWindowState.HasFlag(Gdk.WindowState.Fullscreen));
+                };
+            }
+            if(active) window.Fullscreen(); else window.Unfullscreen();
         }
 
         private static void SetUpLinux() {

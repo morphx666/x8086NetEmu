@@ -49,7 +49,7 @@ dotnet run -c Release --project Eto.Forms/x8086NetEmuEto.Mac
 
 ROMs, disk images and `settings.dat` live in the `Release` folder.
 
-The Settings window (Shift+Alt+Home, then *Settings...*) sets up the whole machine: BIOS, machine type, memory, processor and clock; video card, sound card and mouse; and the disk images. Floppies, clock, speed and zoom change right away, and everything else when the machine restarts. To use another BIOS, copy its image to `Release/roms`. The original IBM PC (5150) BIOS only passes its self-test at 4.77 MHz. The original IBM, Award and Phoenix BIOSes only start from a floppy; the default BIOS also starts from a hard disk.
+The Settings window (Shift+Alt+Home, then *Settings...*) sets up the whole machine: BIOS, machine type, memory, processor and clock; video card, sound card and mouse; and the disk images. Floppies, clock, speed, zoom and mouse sensitivity change right away, and everything else when the machine restarts. To use another BIOS, copy its image to `Release/roms`. The original IBM PC (5150) BIOS only passes its self-test at 4.77 MHz. The original IBM, Award and Phoenix BIOSes only start from a floppy; the default BIOS also starts from a hard disk.
 
 On the first run the emulator boots a bundled FreeDOS 1.4 hard disk, which includes a few free games (type `GAMES`) and sound tests (type `MUSIC` for the AdLib or `SBTEST` for the Sound Blaster). It runs at a real PC/XT's 4.77 MHz by default, so booting takes about a minute; you can raise the clock speed in the Settings window. See [Release/disks/README.md](Release/disks/README.md) for what's on the disk and how to reset it.
 
@@ -59,8 +59,11 @@ Precompiled binaries are available in [releases](https://github.com/morphx666/x8
 |---|---|
 | Shift+Alt+Home | Emulator menu (RCtrl+Home in WinForms) |
 | Shift+Alt+C / Shift+Alt+V | Copy / paste text |
+| Shift+Alt+Enter | Full screen on / off |
+| Shift+Alt+Plus / Shift+Alt+Minus | Zoom in / out |
+| Shift+Alt+0 | Zoom 100% |
 
-The mouse is captured while the pointer is over the emulator. To release it, push the pointer firmly past any corner of the display, or open the menu.
+The mouse is captured while the pointer is over the emulator. To release it, push the pointer firmly past any corner of the display, or open the menu. If it moves too fast or too slow, change its sensitivity in the Settings window (*Peripherals* tab).
 
 On macOS, the emulator menu's options are also in the menu bar at the top of the screen (*Settings...* is in the application menu).
 
