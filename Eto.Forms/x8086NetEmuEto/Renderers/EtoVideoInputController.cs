@@ -20,6 +20,11 @@ namespace x8086NetEmuEto.Renderers {
         private readonly Drawable renderControl;
         private readonly CGAAdapter videoAdapter;
         private PointF lastMouseLocation;
+        // The host pointer was asked to move to the center of the surface, but no event has shown it there yet
+        private bool warpPending;
+        private bool warpRequested; // Already asked since the pointer was last near the center
+        // The user pushed the pointer out through a corner: don't capture it again until it leaves the surface
+        private bool escaped;
         // Sub-pixel movement not yet sent (Eto reports fractional logical coordinates on scaled displays)
         private float pendingDeltaX;
         private float pendingDeltaY;
@@ -48,6 +53,7 @@ namespace x8086NetEmuEto.Renderers {
             renderControl.KeyUp += OnKeyUp;
             renderControl.LostFocus += OnLostFocus;
             renderControl.MouseEnter += OnMouseEnter;
+            renderControl.MouseLeave += OnMouseLeave;
             renderControl.MouseDown += OnMouseDown;
             renderControl.MouseDoubleClick += OnMouseDoubleClick;
             renderControl.MouseMove += OnMouseMove;
@@ -59,6 +65,7 @@ namespace x8086NetEmuEto.Renderers {
             renderControl.KeyUp -= OnKeyUp;
             renderControl.LostFocus -= OnLostFocus;
             renderControl.MouseEnter -= OnMouseEnter;
+            renderControl.MouseLeave -= OnMouseLeave;
             renderControl.MouseDown -= OnMouseDown;
             renderControl.MouseDoubleClick -= OnMouseDoubleClick;
             renderControl.MouseMove -= OnMouseMove;
@@ -143,6 +150,10 @@ namespace x8086NetEmuEto.Renderers {
             CaptureInput(e.Location);
         }
 
+        private void OnMouseLeave(object sender, MouseEventArgs e) {
+            escaped = false;
+        }
+
         private void CaptureInput(PointF location) {
             // On GTK, CaptureMouse raises MouseEnter again before it returns, which would recurse until the stack overflows
             if(isCapturing || suspended || videoAdapter.CPU.Mouse == null) {
@@ -150,6 +161,9 @@ namespace x8086NetEmuEto.Renderers {
             }
 
             isMouseOver = true;
+            escaped = false;
+            warpPending = false;
+            warpRequested = false;
             lastMouseLocation = location;
             pendingDeltaX = 0;
             pendingDeltaY = 0;
@@ -170,6 +184,13 @@ namespace x8086NetEmuEto.Renderers {
         }
 
         private void OnMouseDown(object sender, MouseEventArgs e) {
+            if(escaped && !suspended) {
+                // Clicking the surface captures the mouse again; the guest doesn't get this click
+                CaptureInput(e.Location);
+                e.Handled = true;
+                return;
+            }
+
             if(isMouseOver && !suspended) {
                 SendMouseDown(e.Buttons);
                 e.Handled = true;
@@ -215,12 +236,25 @@ namespace x8086NetEmuEto.Renderers {
             // case no MouseEnter is raised; re-capture on the first move instead.
             if(suspended) return;
             if(!isMouseOver) {
+                if(escaped) return;
                 CaptureInput(e.Location);
                 e.Handled = true;
                 return;
             }
 
             if(isMouseOver && videoAdapter.CPU.Mouse?.IsCaptured == true) {
+                if(warpPending) {
+                    // Events from before the warp can still arrive, and some platforms (Wayland) ignore the warp
+                    // without reporting it. It happened once the pointer shows up closer to the center than to
+                    // where it was last seen; the jump itself is not movement.
+                    PointF center = SurfaceCenter;
+                    if(e.Location.Distance(center) < e.Location.Distance(lastMouseLocation)) {
+                        lastMouseLocation = center;
+                        warpPending = false;
+                        warpRequested = false;
+                    }
+                }
+
                 float hostDeltaX = e.Location.X - lastMouseLocation.X;
                 float hostDeltaY = e.Location.Y - lastMouseLocation.Y;
                 lastMouseLocation = e.Location;
@@ -275,12 +309,13 @@ namespace x8086NetEmuEto.Renderers {
             int dirX = pushDirX;
             int dirY = pushDirY;
             ReleaseMouse();
+            escaped = true; // In case the pointer can't be moved outside
 
             try {
                 const float outside = 8;
                 PointF corner = new(dirX < 0 ? -outside : size.Width + outside,
                                     dirY < 0 ? -outside : size.Height + outside);
-                Mouse.Position = renderControl.PointToScreen(corner);
+                HostPointer.Move(renderControl.PointToScreen(corner));
             } catch {
                 // Pointer warping not supported on this platform; the capture is released anyway
             }
@@ -311,22 +346,29 @@ namespace x8086NetEmuEto.Renderers {
             return position;
         }
 
+        private PointF SurfaceCenter => new(renderControl.Width / 2, renderControl.Height / 2);
+
         // While captured the host cursor is hidden; if it were allowed to reach the edge of the screen,
         // movement in that direction would silently stop. Warp it back to the center of the surface
-        // whenever it drifts too far (the warp's own move event then yields a zero delta).
+        // whenever it drifts too far (see warpPending for how the jump is told apart from real movement).
         private void RecenterHostCursor(PointF location) {
             SizeF size = renderControl.Size;
             if(size.Width <= 0 || size.Height <= 0) return;
 
-            PointF center = new(size.Width / 2, size.Height / 2);
+            PointF center = SurfaceCenter;
             float margin = Math.Min(size.Width, size.Height) / 4;
-            if(Math.Abs(location.X - center.X) < margin && Math.Abs(location.Y - center.Y) < margin) return;
+            if(Math.Abs(location.X - center.X) < margin && Math.Abs(location.Y - center.Y) < margin) {
+                warpRequested = false; // A warp still on its way can land later, so it stays pending
+                return;
+            }
+            if(warpRequested) return;
 
             try {
-                Mouse.Position = renderControl.PointToScreen(center);
-                lastMouseLocation = center;
+                HostPointer.Move(renderControl.PointToScreen(center));
+                warpPending = true;
+                warpRequested = true;
             } catch {
-                // Some platforms (e.g. Wayland) don't allow moving the pointer; keep the plain behavior
+                // Pointer warping not supported on this platform; keep the plain behavior
             }
         }
 
