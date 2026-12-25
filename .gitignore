@@ -252,6 +252,8 @@ ModelManifest.xml
 /Release/disks/*
 !/Release/disks/freedos-dist.img
 !/Release/disks/README.md
+!/Release/disks/src/
+!/Release/disks/src/**
 !/Release/misc/
 !/Release/misc/**
 !/Release/roms/
