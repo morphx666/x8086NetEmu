@@ -359,7 +359,16 @@
 
     Private Sub AddInternalHooks()
         If mEmulateINT13 Then TryAttachHook(&H13, AddressOf HandleINT13) ' Disk I/O Emulation
+        If mMemorySizeKB < MAX_MEMORY_KB Then TryAttachHook(New MemHandler(AddressOf MissingMemoryHook))
     End Sub
+
+    ' Nothing answers at the addresses between the installed memory and the video memory. Only attached when there
+    ' is such a gap, so a full 640 KB machine doesn't pay for it.
+    Private Function MissingMemoryHook(address As UInt32, ByRef value As UInt16, mode As MemHookMode) As Boolean
+        If address < mMemorySizeKB * 1024 OrElse address >= MAX_MEMORY_KB * 1024 Then Return False
+        If mode = MemHookMode.Read Then value = &HFF
+        Return True
+    End Function
 
     Private Sub BuildDecoderCache()
         For i As Integer = 0 To 255

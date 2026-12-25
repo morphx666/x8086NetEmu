@@ -21,8 +21,8 @@ Module ModuleMain
 
         ParseArguments(args)
 
-        ' X8086.Models.IBMPC_5150 is required to match the EFLAGS behavior the reference results expect
-        cpu = New X8086(True, False,, X8086.Models.IBMPC_5150) With {.Clock = 47700000}
+        ' PushFlags286 is required to match the EFLAGS behavior the reference results expect
+        cpu = New X8086(True, False) With {.Clock = 47700000, .PushFlags286 = True}
         AddHandler cpu.EmulationHalted, Sub()
                                             Compare()
                                             Console.WriteLine()

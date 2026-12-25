@@ -17,7 +17,8 @@ Partial Public Class X8086
         Select Case mRegisters.AH
             Case &H0 ' Reset drive
                 Notify("Drive {0:000} Reset", NotificationReasons.Info, mRegisters.DL)
-                ret = If(dskImg Is Nothing, &HAA, 0)
+                ' For floppies this resets the controller, whatever the drive: the IBM XT BIOS boots without setting DL
+                ret = If(dskImg Is Nothing AndAlso mRegisters.DL >= &H80, &HAA, 0)
 
             Case &H1 ' Get last operation status
                 Notify("Drive {0:000} Get Last Operation Status", NotificationReasons.Info, mRegisters.DL)

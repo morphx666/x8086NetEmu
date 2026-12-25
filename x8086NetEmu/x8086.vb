@@ -104,11 +104,26 @@ Public Class X8086
 
     Public Shared BasePath As String
 
+    Public Const DEFAULT_BIOS As String = "roms\pcxtbios.rom"
+    Public Const DEFAULT_BASIC As String = "roms\basicc11.bin"
+    Public Const MAX_MEMORY_KB As Integer = 640
+
+    Private ReadOnly biosFile As String
+    Private ReadOnly basicFile As String
+    Private ReadOnly mMemorySizeKB As Integer
+
+    ''' <param name="model">Must match the BIOS: the 5150 and the 5160 wire their configuration switches differently</param>
+    ''' <param name="bios">System BIOS image (up to 64 KB), mapped so that it ends at the top of the address space</param>
+    ''' <param name="basic">ROM BASIC image, mapped at F600:0000. Empty for none</param>
+    ''' <param name="memorySizeKB">Conventional memory installed</param>
     Public Sub New(Optional v20 As Boolean = True,
                    Optional int13 As Boolean = True,
                    Optional restartEmulationCallback As RestartEmulation = Nothing,
                    Optional model As Models = Models.IBMPC_5160,
-                   Optional basePath As String = "")
+                   Optional basePath As String = "",
+                   Optional bios As String = DEFAULT_BIOS,
+                   Optional basic As String = DEFAULT_BASIC,
+                   Optional memorySizeKB As Integer = MAX_MEMORY_KB)
 
         Scheduler.HOSTCLOCK = Stopwatch.Frequency
         'Scheduler.HOSTCLOCK = GetCpuSpeed() * 10000
@@ -118,6 +133,9 @@ Public Class X8086
         restartCallback = restartEmulationCallback
         mModel = model
         X8086.BasePath = basePath
+        biosFile = bios
+        basicFile = basic
+        mMemorySizeKB = Math.Max(16, Math.Min(MAX_MEMORY_KB, memorySizeKB))
 
         debugWaiter = New AutoResetEvent(False)
         addrMode = New AddressingMode()
@@ -218,29 +236,27 @@ Public Class X8086
         If mVideoAdapter IsNot Nothing AndAlso
             TypeOf mVideoAdapter Is VGAAdapter Then equipmentByte = equipmentByte And &B11111111111001111
         If FPU IsNot Nothing Then equipmentByte = equipmentByte Or &B10
+
+        ' Memory switches: banks installed on the system board, less one. The banks are 64 KB on the 5160 and 16 KB on
+        ' the 5150, which counts everything above 64 KB with a second set of switches (see PPI8255.GetStatusByte)
+        Dim banks As Integer = Math.Max(1, Math.Min(4, mMemorySizeKB \ If(mModel = Models.IBMPC_5150, 16, 64)))
+        equipmentByte = (equipmentByte And &B11110011) Or ((banks - 1) << 2)
+
         If PPI IsNot Nothing Then PPI.SwitchData = equipmentByte
     End Sub
 
     Private Sub LoadBIOS()
-        ' BIOS
-        LoadBIN("roms\pcxtbios.rom", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\xtbios2\EPROMS\2764\XTBIOS.ROM", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\xtbios25\EPROMS\2764\PCXTBIOS.ROM", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\xtbios30\eproms\2764\pcxtbios.ROM", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\xtbios31\pcxtbios.bin", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\PCemV14Win\roms\genxt\pcxt.rom", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\award-2.05.rom", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\phoenix-2.51.rom", &HFE00, &H0)
-        'LoadBIN("..\Other Emulators & Resources\PCE - PC Emulator\bin\rom\ibm-pc-1982.rom", &HFE00, &H0)
-        'LoadBIN("C:\Users\XavierFlix\Downloads\MartyPC_win64_0_1_3\roms\GLABIOS_0.2.5_8XC.ROM", &HFE00, &H0)
-        'LoadBIN("C:\Users\XavierFlix\Downloads\MartyPC_win64_0_1_3\roms\GLABIOS_0.2.5_8PC.ROM", &HFE00, &H0)
+        ' ROM BASIC (C1.10 by default). Loaded first: larger BIOS images include their own copy
+        If basicFile <> "" Then LoadBIN(basicFile, &HF600, &H0)
 
-        ' BASIC C1.10
-        LoadBIN("roms\basicc11.bin", &HF600, &H0)
-        'LoadBIN("..\..\Other Emulators & Resources\xtbios30\eproms\2764\basicf6.rom", &HF600, &H0)
-        'LoadBIN("..\..\Other Emulators & Resources\xtbios30\eproms\2764\basicf8.rom", &HF800, &H0)
-        'LoadBIN("..\..\Other Emulators & Resources\xtbios30\eproms\2764\basicfa.rom", &HFA00, &H0)
-        'LoadBIN("..\..\Other Emulators & Resources\xtbios30\eproms\2764\basicfc.rom", &HFC00, &H0)
+        ' System BIOS: the CPU starts at FFFF:0000, so the image must end at the top of the address space
+        Dim biosSize As Long = 0
+        If IO.File.Exists(FixPath(biosFile)) Then biosSize = New IO.FileInfo(FixPath(biosFile)).Length
+        If biosSize > &H10000 Then
+            ThrowException("Not a system BIOS (larger than 64 KB): " + biosFile)
+        Else
+            LoadBIN(biosFile, (&H100000 - biosSize) >> 4, &H0) ' Reports the error if the file doesn't exist
+        End If
 
         ' Lots of ROMs: http://www.hampa.ch/pce/download.html
 
@@ -327,6 +343,7 @@ Public Class X8086
 
         mRegisters.CS = cs
         mRegisters.IP = ip
+        romProtected = (cs = &HFFFF)
 
         For Each adptr In mAdapters
             adptr.InitAdapter()
@@ -1151,7 +1168,7 @@ Public Class X8086
                 clkCyc += 4
 
             Case &H9C ' PUSHF
-                PushIntoStack(If(mModel = Models.IBMPC_5150, &HFFF, &HFFFF) And mFlags.EFlags)
+                PushIntoStack(If(mPushFlags286, &HFFF, &HFFFF) And mFlags.EFlags)
                 clkCyc += 10
 
             Case &H9D ' POPF
@@ -1807,6 +1824,7 @@ Public Class X8086
                 End If
                 mRegisters.AX = tmpUVal1
 
+                Dim oldZF As Byte = mFlags.ZF
                 SetSZPFlags(mRegisters.AX, addrMode.Size)
                 If (tmpUVal1 And If(addrMode.Size = DataSize.Byte, &HFF00, &HFFFF_0000UI)) <> 0 Then
                     mFlags.CF = 1
@@ -1816,7 +1834,9 @@ Public Class X8086
                     mFlags.OF = 0
                 End If
                 mFlags.SF = 0
-                mFlags.ZF = If(mV20, If(tmpUVal1 = 0, 0, 1), 0) ' This is the test the BIOS uses to detect a V20 (8018x)
+                ' The 8088 sets ZF when the upper half is zero (verified against the ProcessorTests; the IBM PC BIOS relies on
+                ' it). The V20 leaves it unchanged, which is what the BIOS tests to tell them apart.
+                mFlags.ZF = If(mV20, oldZF, mFlags.CF Xor 1)
 
             Case 5 ' IMUL
                 Dim m1 As UInt32
@@ -1880,7 +1900,7 @@ Public Class X8086
                 End If
                 mFlags.CF = If(fits, 0, 1)
                 mFlags.OF = mFlags.CF
-                If Not mV20 Then mFlags.ZF = 0
+                If Not mV20 Then mFlags.ZF = If(If(addrMode.Size = DataSize.Byte, mRegisters.AH, mRegisters.DX) = 0, 1, 0)
 
             Case 6 ' DIV
                 Dim div As UInt32

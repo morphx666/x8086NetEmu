@@ -34,6 +34,35 @@
     End Class
     Private sTask As New TaskSC(Me)
 
+    ' Keyboard reset: holding the keyboard clock line low (port B bit 6) for over 12.5 ms makes the keyboard run its
+    ' self test and answer AAh once the line is released and its data is accepted (bit 7 low). The BIOSes check it
+    ' during the POST ("301" / "Keyboard Bad" when there is no answer).
+    Private Class SelfTestTaskSC
+        Inherits Scheduler.SchTask
+
+        Private ReadOnly ppi As PPI8255
+
+        Public Sub New(owner As PPI8255)
+            MyBase.New(owner)
+            ppi = owner
+        End Sub
+
+        Public Overrides Sub Run()
+            ppi.SendSelfTestResult()
+        End Sub
+
+        Public Overrides ReadOnly Property Name As String
+            Get
+                Return "8255 Keyboard Self Test"
+            End Get
+        End Property
+    End Class
+    Private ReadOnly selfTestTask As New SelfTestTaskSC(Me)
+    Private Const SELF_TEST_OK As UInt16 = &HAA
+    Private clockLowTime As Long
+    Private selfTestPending As Boolean
+    Private selfTestShown As Boolean
+
     ' Set configuration switch data to be reported by PPI.
     ' bit 0: diskette drive present
     ' bit 1: math coprocessor present
@@ -81,8 +110,14 @@
     Public Overrides Function [In](port As UInt16) As Byte
         Select Case port And 3
             Case 0 ' port &h60 (PPI port A)
-                ' Return keyboard data if bit 7 in port B is cleared.
-                Return If((ppiB And &H80) = 0, GetKeyData(), 0)
+                ' Return keyboard data if bit 7 in port B is cleared. While it is set, the 5150 returns its SW1 switches
+                If (ppiB And &H80) = 0 Then
+                    Dim data As Byte = GetKeyData()
+                    ' With the clock held low and nothing received the data line reads high. The IBM PC BIOS takes a
+                    ' zero here as the jumper that selects the factory test mode
+                    Return If(data = 0 AndAlso (ppiB And &H40) = 0, &HFF, data)
+                End If
+                Return If(cpu.Model = X8086.Models.IBMPC_5150, SwitchData, 0)
             Case 1 ' port &h61 (PPI port B)
                 ' Return last value written to the port.
                 Return ppiB
@@ -107,12 +142,43 @@
                 ' bit 7: pulse 1 to reset keyboard and IRQ1
                 Dim oldValue As UInt32 = ppiB
                 ppiB = value
+                UpdateKeyboardReset(oldValue)
                 If (timer IsNot Nothing) AndAlso ((oldValue Xor value) And 1) <> 0 Then
                     timer.SetCh2Gate((ppiB And 1) <> 0)
                     If timer.Speaker IsNot Nothing Then timer.Speaker.Enabled = (value And 1) = 1
                 End If
 
         End Select
+    End Sub
+
+    Private Sub UpdateKeyboardReset(oldValue As UInt32)
+        If (oldValue And &H40) <> 0 AndAlso (ppiB And &H40) = 0 Then
+            clockLowTime = sched.CurrentTime
+        ElseIf (oldValue And &H40) = 0 AndAlso (ppiB And &H40) <> 0 Then
+            ' The BIOSes time this with a delay loop, so the threshold follows the CPU clock
+            If sched.CurrentTime - clockLowTime > Scheduler.HOSTCLOCK / 80 * X8086.BASECLOCK / cpu.Clock Then selfTestPending = True
+        End If
+
+        If (ppiB And &H80) <> 0 AndAlso selfTestShown Then
+            ' The result was acknowledged: the keyboard interface's shift register is empty again
+            selfTestShown = False
+            lastKeyCode = 0
+        End If
+
+        If selfTestPending AndAlso (ppiB And &HC0) = &H40 Then
+            selfTestPending = False
+            selfTestTask.Cancel()
+            sched.RunTaskAfter(selfTestTask, Scheduler.HOSTCLOCK \ 2000)
+        End If
+    End Sub
+
+    Private Sub SendSelfTestResult()
+        SyncLock keyBuf
+            If keyBuf.Length > 0 Then Exit Sub ' The user is already typing
+            lastKeyCode = SELF_TEST_OK
+            selfTestShown = True
+        End SyncLock
+        irq?.Raise(True)
     End Sub
 
     Public Overrides Sub Run()
@@ -178,6 +244,7 @@
         SyncLock keyBuf
             If keyBuf.Length() > 0 Then
                 ' read byte from buffer
+                selfTestShown = False
                 lastKeyCode = keyMap.GetScanCode(AscW(keyBuf(0))) And &HFF
                 If keyUpStates(0) Then lastKeyCode = lastKeyCode Or &H80
 
@@ -203,7 +270,16 @@
         Dim timerout As Boolean = If(timer Is Nothing, 0, timer.GetOutput(2))
         Dim speakerout As Boolean = timerout AndAlso ((ppiB And 2) <> 0)
         Dim vh As Integer = If(speakerout, 0, &H10) Or If(timerout, &H20, 0)
-        Dim vl As Integer = If((ppiB And &H8) = 0, SwitchData, SwitchData >> 4)
+        ' On the 5150 bit 4 is the cassette input, which follows timer 2 while the cassette motor is off
+        If cpu.Model = X8086.Models.IBMPC_5150 Then vh = If(timerout, &H30, 0)
+        Dim vl As Integer
+        If cpu.Model = X8086.Models.IBMPC_5150 Then
+            ' SW2: memory above the first 64 KB, in 32 KB units. Bit 2 of port B selects switches 1-4 (set) or 5 (cleared)
+            Dim sw2 As Integer = Math.Max(0, cpu.MemorySizeKB - 64) \ 32
+            vl = If((ppiB And &H4) <> 0, sw2, sw2 >> 4)
+        Else
+            vl = If((ppiB And &H8) = 0, SwitchData, SwitchData >> 4)
+        End If
         Return (vh And &HF0) Or (vl And &HF)
     End Function
 End Class

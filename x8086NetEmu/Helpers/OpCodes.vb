@@ -1068,7 +1068,7 @@ Private Sub _9B' WAIT
                                  End Sub
 
 Private Sub _9C' PUSHF
-                                    PushIntoStack(If(mModel = Models.IBMPC_5150, &HFFF, &HFFFF) And mFlags.EFlags)
+                                    PushIntoStack(If(mPushFlags286, &HFFF, &HFFFF) And mFlags.EFlags)
                 clkCyc += 10
                                  End Sub
 

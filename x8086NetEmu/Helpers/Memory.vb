@@ -4,6 +4,11 @@ Imports System.Runtime.InteropServices
 Partial Public Class X8086
     Public Const MemSize As UInt32 = &H10_0000UI  ' 1MB
     Public Const ROMStart As UInt32 = &HC_0000UI
+    Private Const SystemROMStart As UInt32 = &HF_0000UI
+
+    ' The BIOS and ROM BASIC ignore writes when the machine boots normally (the IBM BIOSes verify their checksums).
+    ' The test runners start their own code from that area, and it stays writable for them.
+    Private romProtected As Boolean
 
     Public ReadOnly Memory(MemSize - 1) As Byte
 
@@ -387,6 +392,7 @@ Partial Public Class X8086
                 Next
             End If
 
+            If romProtected AndAlso address >= SystemROMStart Then Exit Property
             Memory(address) = value
 
             'If DebugMode Then RaiseEvent MemoryAccess(Me, New MemoryAccessEventArgs(address, MemoryAccessEventArgs.AccessModes.Write))

@@ -141,6 +141,24 @@ Partial Public Class X8086
         End Get
     End Property
 
+    Public ReadOnly Property MemorySizeKB As Integer
+        Get
+            Return mMemorySizeKB
+        End Get
+    End Property
+
+    Private mPushFlags286 As Boolean
+    ' PUSHF stores bits 12-15 as zeros, like a 80286 in real mode (they are always set on the 8086/80186, which is how
+    ' software tells them apart). Only meant for the 80186_tests, whose reference results expect it.
+    Public Property PushFlags286 As Boolean
+        Get
+            Return mPushFlags286
+        End Get
+        Set(value As Boolean)
+            mPushFlags286 = value
+        End Set
+    End Property
+
     Public ReadOnly Property Mouse As MouseAdapter
         Get
             Return mMouse

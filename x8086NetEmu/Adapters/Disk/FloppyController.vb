@@ -3,13 +3,25 @@
     Implements IDMADevice
 
     ' Command execution time (50 us, arbitrary value)
-    Private Const COMMANDDELAY = 50000
+    Private Shared ReadOnly Property COMMANDDELAY As Long
+        Get
+            Return CLng(Scheduler.HOSTCLOCK) * 50 \ 1_000_000
+        End Get
+    End Property
 
     ' Time to transfer one byte of a sector in non-DMA mode (27 us, from 8272 spec)
-    Private Const BYTEDELAY = 27000
+    Private Shared ReadOnly Property BYTEDELAY As Long
+        Get
+            Return CLng(Scheduler.HOSTCLOCK) * 27 \ 1_000_000
+        End Get
+    End Property
 
     ' Time to transfer one sector in DMA mode (5 ms, arbitrary value)
-    Private Const SECTORDELAY = 5000000
+    Private Shared ReadOnly Property SECTORDELAY As Long
+        Get
+            Return CLng(Scheduler.HOSTCLOCK) * 5 \ 1_000
+        End Get
+    End Property
 
     ' Status register 0
     Private regSt0 As Byte
