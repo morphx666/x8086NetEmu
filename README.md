@@ -9,7 +9,7 @@ A cycle-scheduled 8088/8086/80186 PC emulator written in VB.NET. It boots real R
 - **CPU:** 8086/8088 with V20/80186 extensions, validated against the [8088 ProcessorTests](https://github.com/TomHarte/ProcessorTests/tree/main/8088). The clock is configurable from 4.77 MHz up, and peripherals keep their real rates.
 - **Chipset:** 8259 PIC, 8254 PIT, 8237 DMA, 8255 PPI.
 - **Video:** CGA, and a register-level VGA running a real VGA BIOS (standard VGA modes).
-- **Sound:** PC speaker, AdLib (OPL2) and Sound Blaster 2.0.
+- **Sound:** PC speaker, AdLib (OPL2) and Sound Blaster 2.0 (`SET BLASTER=A220 I5 D1 T3` with the default settings).
 - **Input:** keyboard, plus a Microsoft serial mouse on COM1.
 - **Storage:** floppy and hard disk images, with a ready-to-boot FreeDOS hard disk included. The Disk Explorer (FAT12/FAT16) supports drag & drop to and from the host.
 - **Tools:** debugger, log console, and text copy/paste in any video mode.
