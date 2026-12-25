@@ -29,6 +29,7 @@ namespace x8086NetEmuEto.Renderers {
         private float pushX, pushY;  // Accumulated push beyond the left/right and top/bottom edges
         private int pushDirX, pushDirY; // -1/+1 = pushing past the left/top or right/bottom edge, 0 = not
         private bool isMouseOver;
+        private bool isCapturing;
         private MouseButtons pressedMouseButtons;
         private MouseButtons lastClickedMouseButtons;
         private readonly HashSet<Keys> heldKeys = [];
@@ -136,7 +137,8 @@ namespace x8086NetEmuEto.Renderers {
         }
 
         private void CaptureInput(PointF location) {
-            if(suspended || videoAdapter.CPU.Mouse == null) {
+            // On GTK, CaptureMouse raises MouseEnter again before it returns, which would recurse until the stack overflows
+            if(isCapturing || suspended || videoAdapter.CPU.Mouse == null) {
                 return;
             }
 
@@ -150,8 +152,14 @@ namespace x8086NetEmuEto.Renderers {
             videoAdapter.CPU.Mouse.MidPointOffset = new Adapter.XPoint(0, 0);
             videoAdapter.CPU.Mouse.IsCaptured = true;
             renderControl.Cursor = HiddenCursor;
-            renderControl.Focus();
-            renderControl.CaptureMouse();
+
+            isCapturing = true;
+            try {
+                renderControl.Focus();
+                renderControl.CaptureMouse();
+            } finally {
+                isCapturing = false;
+            }
         }
 
         private void OnMouseDown(object sender, MouseEventArgs e) {
