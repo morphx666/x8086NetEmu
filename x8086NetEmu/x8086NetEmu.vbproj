@@ -134,7 +134,7 @@
     <None Remove="My Project\Settings.settings" />
   </ItemGroup>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
   </PropertyGroup>
   <!-- Release builds execute the opcodes through the delegate table in Helpers\OpCodes.vb, which GenOpCodes generates

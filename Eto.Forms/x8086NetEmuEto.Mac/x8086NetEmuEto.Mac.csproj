@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
+		<TargetFramework>net11.0</TargetFramework>
 		<RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx-x64;osx-arm64</RuntimeIdentifiers>
 		<RuntimeIdentifiers Condition="!$([MSBuild]::IsOSPlatform('OSX'))">osx-x64</RuntimeIdentifiers>
 		<AssemblyVersion>2026.11.27.227</AssemblyVersion>
@@ -14,7 +14,7 @@
 		<!-- Absolute: Eto derives the "dotnet run" launcher path from it, and dotnet run resolves a relative path
 		     against the current folder (e.g. the repo root) instead of the project folder -->
 		<OutputPath>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'Release'))</OutputPath>
-		<!-- Run on a newer .NET when .NET 10 isn't installed (release packages bundle their own runtime) -->
+		<!-- Run on a newer .NET when .NET 11 isn't installed (release packages bundle their own runtime) -->
 		<RollForward>Major</RollForward>
 	</PropertyGroup>
 

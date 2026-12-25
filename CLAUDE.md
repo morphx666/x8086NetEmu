@@ -11,21 +11,21 @@ emulator boots real ROMs.
 
 ## Building and running
 
-All projects target **net10.0**. There are two solutions:
+All projects target **net11.0**. There are two solutions:
 
-- `x8086NetEmu.sln` — full solution: core library, console, tooling (GenOpCodes, RunTests, RunTests2),
+- `x8086NetEmu.slnx` — full solution: core library, console, tooling (GenOpCodes, RunTests, RunTests2),
   legacy renderers, and the Eto.Forms frontends.
-- `Eto.Forms/Eto.Forms.sln` — just the cross-platform Eto GUI frontends.
+- `Eto.Forms/Eto.Forms.slnx` — just the cross-platform Eto GUI frontends.
 
 ```powershell
-dotnet build x8086NetEmu.sln -c Debug          # or -c Release
+dotnet build x8086NetEmu.slnx -c Debug          # or -c Release
 dotnet run --project Eto.Forms/x8086NetEmuEto.Wpf   # run the Windows (WPF) GUI
 dotnet run --project x8086NetEmuConsole             # run the console frontend
 ```
 
 Build outputs go **directly to `Release/`**, not framework subfolders — the core `.vbproj` sets
 `AppendTargetFrameworkToOutputPath=false` and `OutputPath=..\Release\`. Do not "fix" paths to expect
-`Release/net10.0/`. **Never `dotnet publish -r <rid>` with the default output path:** the publish's build step
+`Release/net11.0/`. **Never `dotnet publish -r <rid>` with the default output path:** the publish's build step
 writes the self-contained runtime (`hostfxr.dll`, `coreclr.dll`, ...) into `Release/`, after which the normal
 framework-dependent `Release\x8086NetEmuEto.Wpf.exe` treats that folder as its .NET install and fails with "You must
 install or update .NET". Publish with `-p:OutputPath=<some temp folder>\` (plus `-o` for the publish folder).
@@ -81,7 +81,7 @@ The Eto subclasses are in `Eto.Forms/x8086NetEmuEto/Renderers/` (e.g. `CGAEtoFor
 legacy WinForms/Console/WebUI subclasses are in `x8086NetEmuRenderers/`. To add a rendering backend,
 subclass the core video adapter — don't fork it.
 
-## Frontends and the .NET-10 upgrade
+## Frontends and the .NET upgrade
 
 The repo is mid-upgrade. Guidance that overrides appearances in the tree:
 

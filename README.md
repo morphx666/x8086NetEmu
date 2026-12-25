@@ -18,7 +18,7 @@ A cycle-scheduled 8088/8086/80186 PC emulator written in VB.NET. It boots real R
 
 ## Building and running
 
-Install [Git](https://git-scm.com/downloads) and the [.NET 10 SDK](https://dotnet.microsoft.com/download), then get the source:
+Install [Git](https://git-scm.com/downloads) and the [.NET 11 SDK](https://dotnet.microsoft.com/download), then get the source:
 
 ```
 git clone https://github.com/morphx666/x8086NetEmu.git
