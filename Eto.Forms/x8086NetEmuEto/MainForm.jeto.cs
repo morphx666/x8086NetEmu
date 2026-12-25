@@ -581,8 +581,13 @@ namespace x8086NetEmuEto {
 
             items.Add(new SeparatorMenuItem());
 
-            items.Add(new ButtonMenuItem() { Text = "Load State..." });
-            items.Add(new ButtonMenuItem() { Text = "Save State..." });
+            items.Add(new ButtonMenuItem() { Text = "Load State...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => ShowComingSoon("Load State"))) });
+            items.Add(new ButtonMenuItem() { Text = "Save State...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => ShowComingSoon("Save State"))) });
+        }
+
+        private void ShowComingSoon(string feature) {
+            ReleaseInput();
+            Prompt.Show(this, $"{feature} isn't available yet: it's still being worked on.", MessageBoxType.Information);
         }
 
         private void AddToolsItems(MenuItemCollection items) {
