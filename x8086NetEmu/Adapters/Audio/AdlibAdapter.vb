@@ -15,6 +15,8 @@ Public Class AdlibAdapter
     Private Const CHIP_CLOCK As Double = 3_579_545.0
     Private Const CHIP_RATE As Double = CHIP_CLOCK / 72 ' ~49716 Hz
 
+    Private Const STATUS_READ_TIME As Integer = 1500 ' ns
+
     ' Mixer units for a full-scale channel (the mixer works in signed 8-bit units)
     Private Const OUTPUT_LEVEL As Double = 40
 
@@ -178,6 +180,9 @@ Public Class AdlibAdapter
 
 #Region "Ports and registers"
     Public Overrides Function [In](port As UInt16) As Byte
+        ' Programs detect the chip by starting an 80 us timer and reading the status a fixed number of times (Prince
+        ' of Persia, about 65): with a fast CPU clock they would give up before the timer overflows
+        CPU.HoldBus(STATUS_READ_TIME)
         UpdateTimers()
         Dim status As Byte = &H6 ' Bits 1-2 always read as 1 on the OPL2 (0 on the OPL3)
         If t1Flag Then status = status Or &H40

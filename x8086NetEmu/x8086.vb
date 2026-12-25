@@ -379,6 +379,13 @@ Public Class X8086
         End Set
     End Property
 
+    ' Makes the IN/OUT being executed last at least this long. An expansion card's bus cycle doesn't get shorter when
+    ' the CPU clock is raised, and some software times short delays by the number of port reads.
+    Friend Sub HoldBus(nanoseconds As Integer)
+        Dim cycles As Long = CLng(mClock * nanoseconds / 1_000_000_000) - 8 ' IN/OUT with DX already count 8 cycles
+        If cycles > 0 Then clkCyc += CULng(cycles)
+    End Sub
+
     Private Sub FlushCycles()
         ' Convert executed CPU cycles into simulated (scheduler) time using the *configured* clock,
         ' so a faster clock packs more cycles into the same amount of simulated/wall time while
