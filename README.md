@@ -76,5 +76,5 @@ The solution also still includes:
 - [@TomHarte](https://github.com/TomHarte/ProcessorTests/tree/main/8088)'s ProcessorTests exposed a `TEST` (0x84) bug that had broken EDIT, QBASIC, DEFRAG and Windows.
 - Parts of the code were adapted from [PCE](http://www.hampa.ch/pce/): Group 2, DIV/IDIV/MUL/IMUL and flags.
 - Parts were adapted from [retro](http://jorisvr.nl/article/retro): the scheduler, chipset and keyboard.
-- Sound uses [BASS](http://www.un4seen.com/) through ManagedBass.
+- Sound uses [BASS](http://www.un4seen.com/) through [ManagedBass](https://github.com/ManagedBass/ManagedBass).
 - [Claude](https://claude.com/claude-code) (Anthropic's AI) rewrote the VGA, AdLib, Sound Blaster and serial mouse. It also fixed CPU and timing bugs, and added the Eto debugger and Settings window.
