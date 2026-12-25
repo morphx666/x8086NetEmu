@@ -2,7 +2,7 @@
 
 A cycle-scheduled 8088/8086/80186 PC emulator written in VB.NET. It boots real ROMs, no BIOS hacks required.
 
-![x8086NetEmu Showcase](https://xfx.net/stackoverflow/x8086netEmu/x8086NetEmu_01.gif)
+![x8086NetEmu Showcase](docs/x8086NetEmu_01.gif)
 
 ## Features
 
