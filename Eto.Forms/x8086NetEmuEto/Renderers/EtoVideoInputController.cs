@@ -98,7 +98,12 @@ namespace x8086NetEmuEto.Renderers {
                 // as Shift+Alt+key and the machine appears frozen).
                 ReleaseKeys();
                 ReleaseMouse();
-                Application.Instance.AsyncInvoke(() => renderControl.ParentWindow?.ContextMenu?.Show(renderControl));
+                // GTK places the menu using the input event being handled, so there it must open before this returns
+                if(Platform.Instance.IsGtk) {
+                    ShowMenu();
+                } else {
+                    Application.Instance.AsyncInvoke(ShowMenu);
+                }
                 e.Handled = true;
                 return;
             }
@@ -107,6 +112,8 @@ namespace x8086NetEmuEto.Renderers {
             videoAdapter.HandleKeyDown(videoAdapter, new Adapter.XKeyEventArgs(KeyToInt(e.Key), KeyToInt(e.Modifiers)));
             e.Handled = true;
         }
+
+        private void ShowMenu() => renderControl.ParentWindow?.ContextMenu?.Show(renderControl);
 
         private void OnKeyUp(object sender, KeyEventArgs e) {
             if(suspended) return;
