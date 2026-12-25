@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyVersion>2026.11.27.662</AssemblyVersion>
-    <FileVersion>2026.11.27.662</FileVersion>
+    <AssemblyVersion>2026.12.25.663</AssemblyVersion>
+    <FileVersion>2026.12.25.663</FileVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <OutputPath>..\..\Release\</OutputPath>
@@ -16,9 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Eto.Forms" Version="2.11.0" />
-    <PackageReference Include="Eto.Serialization.Json" Version="2.11.0" />
-    <PackageReference Include="System.Management" Version="10.0.5" />
+    <PackageReference Include="Eto.Forms" Version="2.13.0" />
+    <PackageReference Include="Eto.Serialization.Json" Version="2.13.0" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
