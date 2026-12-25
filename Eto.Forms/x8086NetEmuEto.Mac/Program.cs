@@ -15,6 +15,8 @@ namespace x8086NetEmuEto.Mac {
                 // Older macOS: Theme.Apply still darkens the windows themselves
             }
 
+            x8086NetEmuEto.Renderers.HostPointer.UseCapture = false;
+
             app.Run(new MainForm());
         }
     }

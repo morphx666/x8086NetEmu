@@ -99,6 +99,8 @@ The repo is mid-upgrade. Guidance that overrides appearances in the tree:
   click cycles). Once captured, input stays captured — the hidden host cursor is re-centered so it never
   hits a screen edge, and moving outside the window does not release it. It is released only by
   Shift+Alt+Home or by pushing the pointer firmly past any corner of the emulator surface.
+  On macOS this works without Eto's `CaptureMouse` (`HostPointer.UseCapture`): it swallows the clicks meant for dialogs
+  and menus. There the mouse is captured only while the emulator window is active.
 - **Mouse speed:** host pixels are divided by the video Zoom before being sent as mickeys, so the guest
   pointer tracks the host pointer's on-screen speed; `MOUSE_SPEED` in `EtoVideoInputController` scales it.
 - **Tool windows** live in `Eto.Forms/x8086NetEmuEto/Tools/` (Debugger, Console/log viewer, Settings,

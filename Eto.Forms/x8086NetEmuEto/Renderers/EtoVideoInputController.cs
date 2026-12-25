@@ -148,17 +148,31 @@ namespace x8086NetEmuEto.Renderers {
         }
 
         private void OnMouseEnter(object sender, MouseEventArgs e) {
+            if(!HostPointer.UseCapture && isMouseOver) {
+                OnMouseMove(sender, e); // Back from outside (see OnMouseLeave), not a new capture
+                return;
+            }
             CaptureInput(e.Location);
         }
 
         private void OnMouseLeave(object sender, MouseEventArgs e) {
             escaped = false;
-            if(!HostPointer.CanMove && isMouseOver) ReleaseMouse();
+            if(!isMouseOver) return;
+            if(!HostPointer.CanMove) {
+                ReleaseMouse();
+            } else if(!HostPointer.UseCapture) {
+                // No more moves arrive from outside, so count this one and bring the pointer back right away
+                warpRequested = false;
+                OnMouseMove(sender, e);
+            }
         }
+
+        // Without a real capture, the surface also gets mouse moves while a dialog or another window is active
+        private bool IsInputElsewhere => !HostPointer.UseCapture && renderControl.ParentWindow?.HasFocus != true;
 
         private void CaptureInput(PointF location) {
             // On GTK, CaptureMouse raises MouseEnter again before it returns, which would recurse until the stack overflows
-            if(isCapturing || suspended || videoAdapter.CPU.Mouse == null) {
+            if(isCapturing || suspended || videoAdapter.CPU.Mouse == null || IsInputElsewhere) {
                 return;
             }
 
@@ -182,7 +196,7 @@ namespace x8086NetEmuEto.Renderers {
             isCapturing = true;
             try {
                 renderControl.Focus();
-                if(HostPointer.CanMove) renderControl.CaptureMouse();
+                if(HostPointer.CanMove && HostPointer.UseCapture) renderControl.CaptureMouse();
             } finally {
                 isCapturing = false;
             }
@@ -240,6 +254,10 @@ namespace x8086NetEmuEto.Renderers {
             // After the emulator menu closes the pointer may already be over the canvas, in which
             // case no MouseEnter is raised; re-capture on the first move instead.
             if(suspended) return;
+            if(IsInputElsewhere) {
+                if(isMouseOver) ReleaseMouse();
+                return;
+            }
             if(!isMouseOver) {
                 if(escaped) return;
                 CaptureInput(e.Location);

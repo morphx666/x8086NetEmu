@@ -53,6 +53,9 @@ namespace x8086NetEmuEto {
             Canvas.MouseUp += SelectionMouseUp;
             Canvas.KeyDown += SelectionKeyDown;
 
+            // On macOS the surface doesn't lose the focus when another window or a dialog becomes active
+            if(Platform.IsMac) LostFocus += (s, e) => ReleaseInput();
+
             X8086.BasePath = basePath; // Needed to find settings.dat before there is a machine
             settings = MachineSettings.Load();
             StartEmulation();
@@ -558,16 +561,18 @@ namespace x8086NetEmuEto {
 
             foreach(SubMenuItem menu in new[] { emulator, tools }) {
                 // The surface keeps the focus, but gets no key-ups while the menu is open
-                menu.Opening += (s, e) => {
-                    if(cpu?.VideoAdapter is IEtoVideoAdapter eva && eva.InputController != null) {
-                        eva.InputController.ReleaseKeys();
-                        eva.InputController.ReleaseMouse();
-                    }
-                };
+                menu.Opening += (s, e) => ReleaseInput();
                 menuBar.Items.Add(menu);
             }
 
             this.Menu = menuBar;
+        }
+
+        // Releases the keys held down in the guest and the captured mouse
+        private void ReleaseInput() {
+            if(isClosing || cpu?.VideoAdapter is not IEtoVideoAdapter eva || eva.InputController == null) return;
+            eva.InputController.ReleaseKeys();
+            eva.InputController.ReleaseMouse();
         }
 
         private void AddEmulatorItems(MenuItemCollection items) {
