@@ -546,7 +546,8 @@ namespace x8086NetEmuEto {
             menuBar.ApplicationItems.Add(new ButtonMenuItem() {
                 Text = "Settings...",
                 Order = 100,
-                Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings)) { Shortcut = Keys.Application | Keys.Comma }
+                Shortcut = Keys.Application | Keys.Comma,
+                Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings))
             });
 
             // Eto's own menus: File = 100, Edit = 200, Window = 900
