@@ -30,7 +30,7 @@ Imports System.Runtime.InteropServices
 ' by using the '*' as shown below:
 ' <Assembly: AssemblyVersion("1.0.*")> 
 
-<Assembly: AssemblyVersion("2026.12.25.13830")>
-<Assembly: AssemblyFileVersion("2026.12.25.13823")>
+<Assembly: AssemblyVersion("2026.12.25.13831")>
+<Assembly: AssemblyFileVersion("2026.12.25.13824")>
 
 <assembly: AssemblyInformationalVersion("2026.6.4")>

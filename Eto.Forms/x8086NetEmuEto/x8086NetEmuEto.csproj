@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyVersion>2026.12.25.663</AssemblyVersion>
-    <FileVersion>2026.12.25.663</FileVersion>
+    <AssemblyVersion>2026.12.25.664</AssemblyVersion>
+    <FileVersion>2026.12.25.664</FileVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <OutputPath>..\..\Release\</OutputPath>
