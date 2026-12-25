@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="x8086NetEmuEto.Gtk/x8086NetEmuEto.Gtk.csproj" />
+  <Project Path="x8086NetEmuEto.Mac/x8086NetEmuEto.Mac.csproj" />
+  <Project Path="x8086NetEmuEto.Wpf/x8086NetEmuEto.Wpf.csproj" />
+  <Project Path="x8086NetEmuEto/x8086NetEmuEto.csproj" />
+</Solution>

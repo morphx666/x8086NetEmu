@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/Eto.Forms/">
+    <Project Path="Eto.Forms/x8086NetEmuEto.Gtk/x8086NetEmuEto.Gtk.csproj" />
+    <Project Path="Eto.Forms/x8086NetEmuEto.Mac/x8086NetEmuEto.Mac.csproj" />
+    <Project Path="Eto.Forms/x8086NetEmuEto.Wpf/x8086NetEmuEto.Wpf.csproj" />
+    <Project Path="Eto.Forms/x8086NetEmuEto/x8086NetEmuEto.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path="AddAssemblyInfo.ps1" />
+    <File Path="IgnoreAssemblyInfo.ps1" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="GenOpCodes/GenOpCodes.vbproj" />
+  <Project Path="RunTests/RunTests.vbproj" />
+  <Project Path="RunTests2/RunTests2.csproj" />
+  <Project Path="x8086NetEmu/x8086NetEmu.vbproj" />
+  <Project Path="x8086NetEmuConsole/x8086NetEmuConsole.vbproj" />
+  <Project Path="x8086NetEmuRenderers/x8086NetEmuRenderers.vbproj" />
+</Solution>
