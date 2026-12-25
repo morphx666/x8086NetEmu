@@ -64,6 +64,10 @@ this scheduler rather than wall-clock timers.
 `PIT8254` (timer), `DMA8237`, `PPI8255`, `RTC`. All are I/O-port devices built on `IOPortHandler` /
 `IIOPortHandler`; the CPU dispatches `IN`/`OUT` to whichever handler claimed the port.
 
+**Machine variants.** The `X8086` constructor takes the BIOS image, ROM BASIC and memory size. `Models.IBMPC_5150` and
+`IBMPC_5160` differ in how `PPI8255` wires the configuration switches, so the model must match the BIOS. Guest writes to
+the system ROM area are ignored on a normal boot (CS = FFFFh) but not when a test runs code elsewhere.
+
 **Adapters — `x8086NetEmu/Adapters/`.** This is the extension model. `Adapter` (`Adapters/Adapter.vb`)
 is `MustInherit` and inherits `IOPortHandler`. You register adapters with `cpu.Adapters.Add(...)`, which
 calls `SetUpAdapter` to wire ports. Categories: `Video/`, `Audio/` (Adlib, SoundBlaster, Speaker),
@@ -95,12 +99,16 @@ The repo is mid-upgrade. Guidance that overrides appearances in the tree:
   Shift+Alt+Home or by pushing the pointer firmly past any corner of the emulator surface.
 - **Mouse speed:** host pixels are divided by the video Zoom before being sent as mickeys, so the guest
   pointer tracks the host pointer's on-screen speed; `MOUSE_SPEED` in `EtoVideoInputController` scales it.
-- **Tool windows** live in `Eto.Forms/x8086NetEmuEto/Tools/` (Debugger, Console/log viewer, Media Manager,
+- **Tool windows** live in `Eto.Forms/x8086NetEmuEto/Tools/` (Debugger, Console/log viewer, Settings,
   Disk Explorer, text copy/paste helpers). The debugger captures CPU state on the emulation thread inside
   `InstructionDecoded` (never decode from the UI while the CPU may be executing — `Decode` borrows CS:IP).
   Text copy uses `ScreenText` (video memory in text modes, BIOS-font glyph matching in graphics modes);
   paste uses `TextPaster`, which types through the keyboard path paced by `PPI8255.PendingKeyData`.
   Video presenters expose input/frame access to these tools through `IEtoVideoAdapter`.
+- **Machine setup:** `MachineSettings.cs` is an immutable record of the whole configuration and loads/saves
+  `settings.dat` (keep the existing element names, the legacy frontends share the file; unknown elements are kept).
+  `Tools/SettingsDialog.cs` edits it (tabs Machine, Peripherals, Drives). `MainForm` applies floppies, clock, speed
+  and zoom live; `MachineSettings.ChangesNeedingRestart` lists the rest. A new option goes in those three places.
 - **Dark theme (default):** `x8086NetEmuEto/Theme.cs` holds the palette; call `Theme.Apply(window)` after building
   a window's content (then set any special colors, or mark controls with `Theme.Keep`). Native chrome is themed
   per launcher: `x8086NetEmuEto.Wpf/DarkTheme.cs` (WPF styles, including styles for Eto's control subclasses, and

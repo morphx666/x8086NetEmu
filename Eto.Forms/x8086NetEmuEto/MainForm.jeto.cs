@@ -23,6 +23,9 @@ namespace x8086NetEmuEto {
         private readonly string basePath = AppContext.BaseDirectory;
         private string runningApp = "";
 
+        private MachineSettings settings;        // As saved: what the next (re)start uses
+        private MachineSettings runningSettings; // What the current machine was built with
+
         private DebuggerForm debugger;
         private ConsoleForm console;
         private bool isClosing;
@@ -50,28 +53,49 @@ namespace x8086NetEmuEto {
             Canvas.MouseUp += SelectionMouseUp;
             Canvas.KeyDown += SelectionKeyDown;
 
+            X8086.BasePath = basePath; // Needed to find settings.dat before there is a machine
+            settings = MachineSettings.Load();
             StartEmulation();
-            BuildEmulatorMenu(); // After StartEmulation so menu check states reflect the loaded settings
+            BuildEmulatorMenu();
             RestoreToolWindows();
         }
 
         private void StartEmulation() {
-            cpu = new X8086(true, true, RestartEmulation, X8086.Models.IBMPC_5160, basePath);
+            runningSettings = settings;
+
+            string bios = settings.Bios;
+            X8086.Models model = settings.Model;
+            if(!MachineSettings.IsSystemBios(X8086.FixPath(bios))) {
+                X8086.Notify("BIOS '{0}' not found (or not a system BIOS): using the default one", X8086.NotificationReasons.Err, bios);
+                bios = MachineSettings.DefaultBios;
+                model = X8086.Models.IBMPC_5160;
+            }
+
+            cpu = new X8086(settings.V20, settings.EmulateInt13, RestartEmulation, model, basePath,
+                            bios, settings.RomBasic ? X8086.DEFAULT_BASIC : "", settings.MemoryKB);
 
             cpu.Adapters.Add(new FloppyControllerAdapter(cpu));
 
-            cpu.Adapters.Add(new VGAEtoForms(cpu, Canvas));
+            cpu.Adapters.Add(settings.Video switch {
+                VideoCards.CGA => new CGAEtoForms(cpu, Canvas),
+                _ => new VGAEtoForms(cpu, Canvas)
+            });
 
             cpu.Adapters.Add(new KeyboardAdapter(cpu));
-            cpu.Adapters.Add(new MouseAdapter(cpu));
+            if(settings.Mouse) cpu.Adapters.Add(new MouseAdapter(cpu));
 
             cpu.Adapters.Add(new SpeakerAdapter(cpu));
-            AdlibAdapter adlib = new(cpu);
-            cpu.Adapters.Add(adlib);
-            cpu.Adapters.Add(new SoundBlaster(cpu, adlib));
+            if(settings.Sound != SoundCards.None) {
+                AdlibAdapter adlib = new(cpu);
+                cpu.Adapters.Add(adlib);
+                if(settings.Sound == SoundCards.SoundBlaster) {
+                    cpu.Adapters.Add(new SoundBlaster(cpu, adlib, 0x220, (byte)settings.SoundBlasterIrq, (byte)settings.SoundBlasterDma));
+                }
+            }
 
             SetupCpuEventHandlers();
-            LoadSettings();
+            ApplyLiveSettings();
+            foreach(int index in settings.Drives.Keys) MountDrive(index);
 
             cpu.Run();
 
@@ -129,92 +153,25 @@ namespace x8086NetEmuEto {
             Canvas?.Focus();
         }
 
-        // settings.dat isn't part of the repository: a fresh clone (or a deleted file) starts from these defaults.
-        // C: is the bundled FreeDOS disk; its working copy, disks/freedos.img, is created from freedos-dist.img
-        // the first time it's mounted (see DiskImage).
-        private const string DefaultSettings = """
-            <?xml version="1.0" encoding="utf-8"?>
-            <settings>
-              <simulationMultiplier>1</simulationMultiplier>
-              <clockSpeed>4770000</clockSpeed>
-              <videoZoom>2</videoZoom>
-              <floppies />
-              <disks>
-                <disk>
-                  <letter>C</letter>
-                  <index>128</index>
-                  <image>./disks/freedos.img</image>
-                  <readOnly>False</readOnly>
-                </disk>
-              </disks>
-              <extras>
-                <consoleVisible>false</consoleVisible>
-                <debuggerVisible>false</debuggerVisible>
-              </extras>
-            </settings>
-            """;
-
-        private void LoadSettings() {
-            string fileName = X8086.FixPath("settings.dat");
-            if(!System.IO.File.Exists(fileName)) {
-                try {
-                    System.IO.File.WriteAllText(fileName, DefaultSettings);
-                } catch(Exception ex) {
-                    X8086.Notify($"Unable to create settings.dat: {ex.Message}", X8086.NotificationReasons.Err);
-                }
-            }
-
-            XDocument xml = System.IO.File.Exists(fileName) ? XDocument.Load(fileName) : XDocument.Parse(DefaultSettings);
-            XElement settings = xml.Element("settings");
-
-            // Numbers are stored culture-invariant (see SaveSettings)
-            System.Globalization.CultureInfo inv = System.Globalization.CultureInfo.InvariantCulture;
-            cpu.SimulationMultiplier = int.Parse(settings.Element("simulationMultiplier").Value, inv);
-            cpu.Clock = double.Parse(settings.Element("clockSpeed").Value, inv);
-            cpu.VideoAdapter.Zoom = double.Parse(settings.Element("videoZoom").Value, inv);
-
-            XElement floppies = settings.Element("floppies");
-            foreach(XElement floppy in floppies.Elements("floppy")) {
-                int index = int.Parse(floppy.Element("index").Value);
-                string image = floppy.Element("image").Value;
-                bool readOnly = bool.Parse(floppy.Element("readOnly").Value);
-
-                cpu.FloppyController.set_DiskImage(index, new DiskImage(image, readOnly, false));
-            }
-
-            XElement disks = settings.Element("disks");
-            foreach(XElement disk in disks.Elements("disk")) {
-                int index = int.Parse(disk.Element("index").Value);
-                string image = disk.Element("image").Value;
-                bool readOnly = bool.Parse(disk.Element("readOnly").Value);
-
-                cpu.FloppyController.set_DiskImage(index, new DiskImage(image, readOnly, true));
-            }
+        // The settings that can change while the machine runs (besides the floppies)
+        private void ApplyLiveSettings() {
+            cpu.SimulationMultiplier = settings.Speed;
+            cpu.Clock = settings.Clock;
+            if(cpu.VideoAdapter.Zoom != settings.Zoom) cpu.VideoAdapter.Zoom = settings.Zoom;
         }
 
-        // Updates only the given top-level elements of settings.dat, preserving everything else
-        // (floppies, disks, extras) exactly as it is on disk.
-        private void SaveSettings(params (string Name, object Value)[] values) {
-            string fileName = X8086.FixPath("settings.dat");
-
-            try {
-                XDocument xml = XDocument.Load(fileName);
-                XElement settings = xml.Element("settings");
-
-                foreach((string name, object value) in values) {
-                    settings.SetElementValue(name, Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture));
+        // Mounts (or ejects) a drive's image as set in the settings
+        private void MountDrive(int index) {
+            DiskImage di = null;
+            if(settings.Drives.TryGetValue(index, out DriveSettings drive)) {
+                di = new DiskImage(drive.Image, drive.ReadOnly, index >= MachineSettings.FirstHardDisk);
+                if(di.Status != DiskImage.ImageStatus.DiskLoaded) {
+                    X8086.Notify("Drive {0} left empty: unable to mount '{1}' ({2})", X8086.NotificationReasons.Err, MachineSettings.DriveName(index), drive.Image, di.Status);
+                    di.Close();
+                    di = null;
                 }
-
-                xml.Save(fileName);
-            } catch(Exception ex) {
-                X8086.Notify($"Unable to save settings: {ex.Message}", X8086.NotificationReasons.Err);
             }
-        }
-
-        private void SetCpuClock(long hz) {
-            cpu.Clock = hz;
-            SaveSettings(("clockSpeed", hz));
-            SetTitleText();
+            cpu.FloppyController.set_DiskImage(index, di);
         }
 
         private void SetupCpuEventHandlers() {
@@ -244,43 +201,6 @@ namespace x8086NetEmuEto {
         }
 
         #region Settings
-        private void SaveMediaSettings() {
-            string fileName = X8086.FixPath("settings.dat");
-            try {
-                XDocument xml = XDocument.Load(fileName);
-                XElement settings = xml.Element("settings");
-
-                XElement floppies = new("floppies");
-                XElement disks = new("disks");
-                for(int i = 0; i < 512; i++) {
-                    DiskImage di = cpu.FloppyController?.get_DiskImage(i);
-                    if(di == null) continue;
-
-                    string image = di.FileName;
-                    string root = Path.GetFullPath(X8086.BasePath ?? basePath);
-                    if(Path.GetFullPath(image).StartsWith(root, StringComparison.OrdinalIgnoreCase)) {
-                        image = "./" + Path.GetRelativePath(root, image).Replace('\\', '/');
-                    }
-
-                    XElement entry = new(di.IsHardDisk ? "disk" : "floppy",
-                        new XElement("letter", di.IsHardDisk ? (char)('C' + i - 128) : (char)('A' + i)),
-                        new XElement("index", i),
-                        new XElement("image", image),
-                        new XElement("readOnly", di.IsReadOnly.ToString()));
-                    (di.IsHardDisk ? disks : floppies).Add(entry);
-                }
-
-                settings.Element("floppies")?.Remove();
-                settings.Element("disks")?.Remove();
-                XElement anchor = settings.Element("videoZoom") ?? settings.Elements().LastOrDefault();
-                if(anchor != null) anchor.AddAfterSelf(floppies, disks); else settings.Add(floppies, disks);
-
-                xml.Save(fileName);
-            } catch(Exception ex) {
-                X8086.Notify($"Unable to save media settings: {ex.Message}", X8086.NotificationReasons.Err);
-            }
-        }
-
         // Updates elements under <extras>, preserving the rest of settings.dat
         private void SaveExtras(params (string Name, object Value)[] values) {
             string fileName = X8086.FixPath("settings.dat");
@@ -336,18 +256,31 @@ namespace x8086NetEmuEto {
             console.Show();
         }
 
-        private void ShowMediaManager() {
+        private void ShowSettings() {
             bool wasPaused = cpu.IsPaused;
             cpu.Pause();
 
-            bool reboot = new MediaManagerDialog(cpu).ShowModal(this);
-            SaveMediaSettings();
+            SettingsDialog dlg = new(settings, runningSettings);
+            SettingsResult result = dlg.ShowModal(this);
 
-            if(reboot) {
-                cpu.HardReset();
-            } else if(!wasPaused) {
-                cpu.Resume();
+            if(result != SettingsResult.Cancel) {
+                MachineSettings old = settings;
+                settings = dlg.Settings;
+                if(!settings.Save()) Prompt.Show(this, "The settings couldn't be saved to settings.dat, so they will be lost when the emulator is closed.", MessageBoxType.Warning);
+
+                if(result == SettingsResult.SaveAndRestart) {
+                    HardReset();
+                    return;
+                }
+
+                ApplyLiveSettings();
+                foreach(int index in old.Drives.Keys.Union(settings.Drives.Keys).Where(i => i < MachineSettings.FirstHardDisk)) {
+                    if(old.Drives.GetValueOrDefault(index) != settings.Drives.GetValueOrDefault(index)) MountDrive(index);
+                }
+                SetTitleText();
             }
+
+            if(!wasPaused) cpu.Resume();
         }
 
         private void HardReset() {
@@ -581,52 +514,14 @@ namespace x8086NetEmuEto {
             return System.Text.Encoding.ASCII.GetString(b.ToArray());
         }
 
-        private static IEnumerable<RadioMenuItem> CreateRadioMenuItems(params (string Text, bool Checked)[] items) {
-            RadioMenuItem controller = null;
-
-            foreach((string text, bool isChecked) in items) {
-                RadioMenuItem item = controller == null ? new RadioMenuItem() : new RadioMenuItem(controller);
-                item.Text = text;
-                item.Checked = isChecked;
-
-                controller ??= item;
-                yield return item;
-            }
-        }
-
         private void BuildEmulatorMenu() {
             ContextMenu cm = new();
 
+            // AsyncInvoke: let the menu close first
+            cm.Items.Add(new ButtonMenuItem() { Text = "Settings...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings)) });
+
             ButtonMenuItem emulator = new() { Text = "Emulator" };
             {
-                ButtonMenuItem cpuClock = new() { Text = "CPU Clock" };
-                long[] clockSpeeds = [4_770_000, 9_540_000, 19_080_000, 38_160_000, 47_700_000];
-                int clockIndex = 0;
-                foreach(RadioMenuItem item in CreateRadioMenuItems([.. clockSpeeds.Select(hz => (
-                            $"{hz / (double)X8086.MHz:F2} MHz",
-                            Math.Abs(cpu.Clock - hz) < 10_000))])) { // 10KHz tolerance: the default clock is BASECLOCK (4.77273 MHz)
-                    long hz = clockSpeeds[clockIndex++];
-                    item.Click += (s, e) => SetCpuClock(hz);
-                    cpuClock.Items.Add(item);
-                }
-                emulator.Items.Add(cpuClock);
-
-                ButtonMenuItem emulationSpeed = new() { Text = "Emulation Speed" };
-                emulationSpeed.Items.AddRange(CreateRadioMenuItems(
-                    ("25%", false),
-                    ("50%", false),
-                    ("100%", true),
-                    ("150%", false),
-                    ("200%", false)));
-                emulator.Items.Add(emulationSpeed);
-
-                emulator.Items.Add(new SeparatorMenuItem());
-
-                emulator.Items.Add(new CheckMenuItem() { Text = "Emulate Disk Access (INT13)", Checked = true });
-                emulator.Items.Add(new CheckMenuItem() { Text = "V20 Emulation", Checked = true });
-
-                emulator.Items.Add(new SeparatorMenuItem());
-
                 emulator.Items.Add(new ButtonMenuItem() { Text = "Soft Reset (CTRL+ALT+DEL)", Command = new Command((s, e) => SoftReset()) });
                 emulator.Items.Add(new ButtonMenuItem() { Text = "Hard Reset", Command = new Command((s, e) => HardReset()) });
 
@@ -640,19 +535,6 @@ namespace x8086NetEmuEto {
                 emulator.Items.Add(new ButtonMenuItem() { Text = "Exit", Command = new Command((s, e) => Application.Instance.Quit()) });
             }
             cm.Items.Add(emulator);
-
-            cm.Items.Add(new ButtonMenuItem() { Text = "Media...", Command = new Command((s, e) => ShowMediaManager()) });
-
-            ButtonMenuItem zoom = new() { Text = "Zoom" };
-            {
-                    zoom.Items.AddRange(CreateRadioMenuItems(
-                        ("25%", false),
-                        ("50%", false),
-                        ("100%", true),
-                        ("150%", false),
-                        ("200%", false)));
-            }
-            cm.Items.Add(zoom);
 
             ButtonMenuItem tools = new() { Text = "Tools" };
             {
