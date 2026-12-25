@@ -2,8 +2,6 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Threading;
 using System.Threading.Tasks;
 using Eto;
 using Eto.Drawing;
@@ -16,15 +14,15 @@ namespace x8086NetEmuEto.Renderers {
         private Drawable renderControl;
         private SizeF scale = new(1, 1);
 
-        private Bitmap[] videoBMP;
-        private int bmpIndex = 0;
+        // Double buffered: one frame is generated while the UI thread shows the other
+        private readonly int[][] frames = [[], []];
+        private int frameIndex = 0;
+        private Size frameSize;
+        private readonly FramePresenter presenter = new();
 
         private readonly Color[] brushCache;
-        private int[] textScanline = [];
-        private int repaintPending;
         private readonly Dictionary<int, Size> charSizeCache = [];
         private readonly int[] paletteDataCache = new int[16];
-        private int[] graphicsScanline = [];
         private bool paletteDataCacheDirty = true;
         private EtoVideoInputController inputController;
 
@@ -36,12 +34,6 @@ namespace x8086NetEmuEto.Renderers {
             CellSize = new XSize(TextFont.CharWidth, TextFont.CharHeight);
 
             brushCache = new Color[CGAPalette.Length];
-
-            videoBMP = [
-                new(1, 1, PixelFormat.Format32bppRgb),
-                new(1, 1, PixelFormat.Format32bppRgb)
-            ];
-
         }
 
         public Drawable RenderControl {
@@ -66,20 +58,9 @@ namespace x8086NetEmuEto.Renderers {
         }
 
         public override void InitAdapter() {
-            // Repaints are requested by Render() whenever a new frame is ready (see RequestRepaint),
+            // Repaints are requested by Render() whenever a new frame is ready (see FramePresenter),
             // instead of polling on a timer that was not synchronized with frame production
             if(!isInit) base.InitAdapter();
-        }
-
-        // Called from the emulation thread after each rendered frame. Coalesces requests so that,
-        // if the UI thread is busy, frames are skipped rather than queued up.
-        private void RequestRepaint() {
-            if(Interlocked.Exchange(ref repaintPending, 1) == 1) return;
-
-            Application.Instance.AsyncInvoke(() => {
-                Volatile.Write(ref repaintPending, 0);
-                if(renderControl != null && !renderControl.IsDisposed) renderControl.Invalidate();
-            });
         }
 
         public override void CloseAdapter() {
@@ -129,7 +110,8 @@ namespace x8086NetEmuEto.Renderers {
         }
 
         private void Paint(object sender, PaintEventArgs e) {
-            if(videoBMP[bmpIndex].IsDisposed) return;
+            Bitmap bmp = presenter.Bitmap;
+            if(bmp == null) return;
 
             Graphics g = e.Graphics;
 
@@ -145,7 +127,7 @@ namespace x8086NetEmuEto.Renderers {
                                                        (int)e.ClipRectangle.Height));
 
             OnPreRender(sender, ex);
-            g.DrawImage(videoBMP[bmpIndex], 0, 0);
+            g.DrawImage(bmp, 0, 0);
             OnPostRender(sender, ex);
 
             // Leave the surface unscaled for any other Paint handler (e.g. the text selection overlay)
@@ -154,62 +136,51 @@ namespace x8086NetEmuEto.Renderers {
 
         EtoVideoInputController IEtoVideoAdapter.InputController => inputController;
 
-        int[] IEtoVideoAdapter.CaptureFrame(out int width, out int height) {
-            Bitmap bmp = videoBMP[bmpIndex];
-            width = bmp.Width;
-            height = bmp.Height;
-            int[] frame = new int[width * height];
-
-            using BitmapData data = bmp.Lock();
-            for(int y = 0; y < height; y++) {
-                int row = data.Flipped ? height - 1 - y : y;
-                Marshal.Copy(IntPtr.Add(data.Data, row * data.ScanWidth), frame, y * width, width);
-            }
-            return frame;
-        }
+        int[] IEtoVideoAdapter.CaptureFrame(out int width, out int height) => presenter.Capture(out width, out height);
 
         protected override void Render() {
-            if(VideoEnabled) {
-                int nextBmpIndex = bmpIndex == 0 ? 1 : 0;
-                switch(MainMode) {
-                    case MainModes.Text:
-                        RenderText(nextBmpIndex);
-                        break;
-                    case MainModes.Graphics:
-                        RenderGraphics(nextBmpIndex);
-                        break;
-                }
-                bmpIndex = nextBmpIndex;
-                RequestRepaint();
+            int w = GraphicsResolution.Width;
+            int h = GraphicsResolution.Height;
+            if(!VideoEnabled || renderControl == null || w <= 0 || h <= 0) return;
+
+            if(frameSize.Width != w || frameSize.Height != h) {
+                frameSize = new Size(w, h);
+                frames[0] = new int[w * h];
+                frames[1] = new int[w * h];
             }
+
+            if(paletteDataCacheDirty) {
+                paletteDataCacheDirty = false;
+                for(int i = 0; i < CGAPalette.Length; i++) paletteDataCache[i] = unchecked((int)CGAPalette[i].ToArgb());
+            }
+
+            frameIndex = frameIndex == 0 ? 1 : 0;
+            int[] frame = frames[frameIndex];
+            switch(MainMode) {
+                case MainModes.Text:
+                    RenderText(frame);
+                    break;
+                case MainModes.Graphics:
+                    RenderGraphics(frame);
+                    break;
+            }
+            presenter.Present(renderControl, frame, w, h);
         }
 
-        // Text mode: expands each glyph straight from the font bitmap into the frame's pixel data,
-        // one scanline at a time (same approach as RenderGraphics). This replaced drawing 2000
+        // Text mode: expands each glyph straight from the font bitmap into the frame's pixels
+        // (same approach as RenderGraphics). This replaced drawing 2000
         // cached glyph images per frame through Eto's Graphics, which was too slow for 60 fps and
         // ran on the emulation thread, taking ~25% of the emulated CPU's throughput.
-        private void RenderText(int bmpIndex) {
+        private void RenderText(int[] frame) {
             int cw = CellSize.Width;
             int ch = CellSize.Height;
             int textCols = TextResolution.Width;
             byte[] font = VideoChar.FontBitmaps;
 
-            using BitmapData bitmapData = videoBMP[bmpIndex].Lock();
-
-            // Clip to the bitmap, in case a mode's text grid doesn't fit its graphics resolution
+            // Clip to the frame, in case a mode's text grid doesn't fit its graphics resolution
             int cols = Math.Min(textCols, GraphicsResolution.Width / cw);
             int rows = Math.Min(TextResolution.Height, GraphicsResolution.Height / ch);
             if(cols <= 0 || rows <= 0) return;
-
-            if(paletteDataCacheDirty) {
-                for(int i = 0; i < CGAPalette.Length; i++) {
-                    paletteDataCache[i] = bitmapData.TranslateArgbToData(unchecked((int)CGAPalette[i].ToArgb()));
-                }
-                paletteDataCacheDirty = false;
-            }
-
-            int lineWidth = cols * cw;
-            if(textScanline.Length < lineWidth) textScanline = new int[lineWidth];
 
             bool blinkFirstHalf = blinkCounter < BlinkRate;
             int cursorHeight = CursorEnd - CursorStart + 1;
@@ -218,7 +189,7 @@ namespace x8086NetEmuEto.Renderers {
 
             for(int row = 0; row < rows; row++) {
                 for(int y = 0; y < ch; y++) {
-                    int x = 0;
+                    int x = (row * ch + y) * GraphicsResolution.Width;
                     for(int col = 0; col < cols; col++) {
                         uint address = StartTextVideoAddress + (uint)((row * textCols + col) * 2);
                         int fg = 0;
@@ -243,18 +214,14 @@ namespace x8086NetEmuEto.Renderers {
                         }
 
                         if(font == null) {
-                            for(int px = 0; px < cw; px++) textScanline[x++] = bg;
+                            for(int px = 0; px < cw; px++) frame[x++] = bg;
                         } else {
                             int glyphRow = (chr * ch + y) * cw;
                             for(int px = 0; px < cw; px++) {
-                                textScanline[x++] = font[glyphRow + px] == 1 ? fg : bg;
+                                frame[x++] = font[glyphRow + px] == 1 ? fg : bg;
                             }
                         }
                     }
-
-                    int pixelRow = row * ch + y;
-                    int rowIndex = bitmapData.Flipped ? GraphicsResolution.Height - 1 - pixelRow : pixelRow;
-                    Marshal.Copy(textScanline, 0, IntPtr.Add(bitmapData.Data, rowIndex * bitmapData.ScanWidth), lineWidth);
                 }
             }
 
@@ -262,20 +229,12 @@ namespace x8086NetEmuEto.Renderers {
             blinkCounter = blinkCounter >= 2 * BlinkRate ? 0 : blinkCounter + 1;
         }
 
-        private void RenderGraphics(int bmpIndex) {
+        private void RenderGraphics(int[] frame) {
             int b;
             int xDiv = PixelsPerByte == 4 ? 2 : 3;
-            using BitmapData bitmapData = videoBMP[bmpIndex].Lock();
-
-            if(paletteDataCacheDirty) {
-                for(int i = 0; i < CGAPalette.Length; i++) {
-                    paletteDataCache[i] = bitmapData.TranslateArgbToData(unchecked((int)CGAPalette[i].ToArgb()));
-                }
-
-                paletteDataCacheDirty = false;
-            }
 
             for(int y = 0; y < GraphicsResolution.Height; y++) {
+                int rowStart = y * GraphicsResolution.Width;
                 int cy = ((y >> 1) * 80) + ((y & 1) * 0x2000);
                 for(int x = 0; x < GraphicsResolution.Width; x++) {
                     b = CPU.Memory[mStartGraphicsVideoAddress + cy + (x >> xDiv)];
@@ -299,11 +258,8 @@ namespace x8086NetEmuEto.Renderers {
                         b = (b >> (7 - (x & 7))) & 1;
                     }
 
-                    graphicsScanline[x] = paletteDataCache[b];
+                    frame[rowStart + x] = paletteDataCache[b];
                 }
-
-                int rowIndex = bitmapData.Flipped ? GraphicsResolution.Height - 1 - y : y;
-                Marshal.Copy(graphicsScanline, 0, IntPtr.Add(bitmapData.Data, rowIndex * bitmapData.ScanWidth), GraphicsResolution.Width);
             }
         }
 
@@ -319,18 +275,6 @@ namespace x8086NetEmuEto.Renderers {
                     // Monospace, so we can use any char
                     Size cs = charSizeCache[65];
                     CellSize = new XSize(cs.Width, cs.Height);
-                }
-
-                if(videoBMP[0].Size != GraphicsResolution.ToSize()) {
-                    videoBMP[0]?.Dispose();
-                    videoBMP[1]?.Dispose();
-                    videoBMP = [
-                        new(GraphicsResolution.Width, GraphicsResolution.Height, PixelFormat.Format32bppRgb),
-                        new(GraphicsResolution.Width, GraphicsResolution.Height, PixelFormat.Format32bppRgb)
-                    ];
-                    graphicsScanline = new int[GraphicsResolution.Width];
-                    bmpIndex = 0;
-                    paletteDataCacheDirty = true;
                 }
             }
         }
