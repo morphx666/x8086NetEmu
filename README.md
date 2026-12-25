@@ -47,8 +47,6 @@ dotnet run --project Eto.Forms/x8086NetEmuEto.Gtk
 dotnet run --project Eto.Forms/x8086NetEmuEto.Mac
 ```
 
-The bundled BASS sound library is Intel-only, so on Apple Silicon the emulator runs without sound. To enable it, download the macOS BASS package from [un4seen](https://www.un4seen.com/) and copy its `libbass.dylib` to `x8086NetEmu/Bass/macosx/arm64/`.
-
 ROMs, disk images and `settings.dat` live in the `Release` folder.
 
 The Settings window (Shift+Alt+Home, then *Settings...*) sets up the whole machine: BIOS, machine type, memory, processor and clock; video card, sound card and mouse; and the disk images. Floppies, clock, speed and zoom change right away, and everything else when the machine restarts. To use another BIOS, copy its image to `Release/roms`. The original IBM PC (5150) BIOS only passes its self-test at 4.77 MHz. The original IBM, Award and Phoenix BIOSes only start from a floppy; the default BIOS also starts from a hard disk.
