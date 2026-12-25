@@ -30,7 +30,7 @@ Then run the command for your OS.
 ### Windows
 
 ```
-dotnet run --project Eto.Forms/x8086NetEmuEto.Wpf
+dotnet run -c Release --project Eto.Forms/x8086NetEmuEto.Wpf
 ```
 
 ### Linux
@@ -38,13 +38,13 @@ dotnet run --project Eto.Forms/x8086NetEmuEto.Wpf
 Requires GTK 3, which most desktop distributions already include.
 
 ```
-dotnet run --project Eto.Forms/x8086NetEmuEto.Gtk
+dotnet run -c Release --project Eto.Forms/x8086NetEmuEto.Gtk
 ```
 
 ### macOS
 
 ```
-dotnet run --project Eto.Forms/x8086NetEmuEto.Mac
+dotnet run -c Release --project Eto.Forms/x8086NetEmuEto.Mac
 ```
 
 ROMs, disk images and `settings.dat` live in the `Release` folder.
