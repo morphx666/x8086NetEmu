@@ -57,6 +57,7 @@ namespace x8086NetEmuEto {
             settings = MachineSettings.Load();
             StartEmulation();
             BuildEmulatorMenu();
+            if(Platform.IsMac) BuildMacMenuBar();
             RestoreToolWindows();
         }
 
@@ -521,39 +522,75 @@ namespace x8086NetEmuEto {
             cm.Items.Add(new ButtonMenuItem() { Text = "Settings...", Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings)) });
 
             ButtonMenuItem emulator = new() { Text = "Emulator" };
-            {
-                emulator.Items.Add(new ButtonMenuItem() { Text = "Soft Reset (CTRL+ALT+DEL)", Command = new Command((s, e) => SoftReset()) });
-                emulator.Items.Add(new ButtonMenuItem() { Text = "Hard Reset", Command = new Command((s, e) => HardReset()) });
-
-                emulator.Items.Add(new SeparatorMenuItem());
-
-                emulator.Items.Add(new ButtonMenuItem() { Text = "Load State..." });
-                emulator.Items.Add(new ButtonMenuItem() { Text = "Save State..." });
-
-                emulator.Items.Add(new SeparatorMenuItem());
-
-                emulator.Items.Add(new ButtonMenuItem() { Text = "Exit", Command = new Command((s, e) => Application.Instance.Quit()) });
-            }
+            AddEmulatorItems(emulator.Items);
+            emulator.Items.Add(new SeparatorMenuItem());
+            emulator.Items.Add(new ButtonMenuItem() { Text = "Exit", Command = new Command((s, e) => Application.Instance.Quit()) });
             cm.Items.Add(emulator);
 
             ButtonMenuItem tools = new() { Text = "Tools" };
-            {
-                tools.Items.Add(new ButtonMenuItem() { Text = "Debugger...", Command = new Command((s, e) => ShowDebugger()) });
-                tools.Items.Add(new ButtonMenuItem() { Text = "Console...", Command = new Command((s, e) => ShowConsole()) });
-
-                tools.Items.Add(new SeparatorMenuItem());
-
-                // AsyncInvoke: let the menu close (and the surface regain focus) first
-                tools.Items.Add(new ButtonMenuItem() { Text = "Copy Text (Shift+Alt+C)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(BeginTextSelection)) });
-                tools.Items.Add(new ButtonMenuItem() { Text = "Paste Text (Shift+Alt+V)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(PasteText)) });
-
-                cm.Items.Add(tools);
-            }
+            AddToolsItems(tools.Items);
+            cm.Items.Add(tools);
 
             // Hand keyboard focus back to the emulator surface once the menu is dismissed
             cm.Closed += (s, e) => Application.Instance.AsyncInvoke(() => Canvas?.Focus());
 
             this.ContextMenu = cm;
+        }
+
+        // The same options in macOS's menu bar, with Settings and Quit in the application menu as usual on a Mac.
+        // Built only once, as its commands always act on the current machine: Eto would keep showing a replaced menu
+        // bar while a tool window is active.
+        private void BuildMacMenuBar() {
+            MenuBar menuBar = new(); // Eto adds the standard items (Hide, Quit, Close, Edit, Window...)
+
+            menuBar.ApplicationItems.Add(new ButtonMenuItem() {
+                Text = "Settings...",
+                Order = 100,
+                Command = new Command((s, e) => Application.Instance.AsyncInvoke(ShowSettings)) { Shortcut = Keys.Application | Keys.Comma }
+            });
+
+            // Eto's own menus: File = 100, Edit = 200, Window = 900
+            SubMenuItem emulator = new() { Text = "Emulator", Order = 300 };
+            AddEmulatorItems(emulator.Items);
+            SubMenuItem tools = new() { Text = "Tools", Order = 400 };
+            AddToolsItems(tools.Items);
+
+            foreach(SubMenuItem menu in new[] { emulator, tools }) {
+                // The surface keeps the focus, but gets no key-ups while the menu is open
+                menu.Opening += (s, e) => {
+                    if(cpu?.VideoAdapter is IEtoVideoAdapter eva && eva.InputController != null) {
+                        eva.InputController.ReleaseKeys();
+                        eva.InputController.ReleaseMouse();
+                    }
+                };
+                menuBar.Items.Add(menu);
+            }
+
+            this.Menu = menuBar;
+        }
+
+        private void AddEmulatorItems(MenuItemCollection items) {
+            items.Add(new ButtonMenuItem() { Text = "Soft Reset (CTRL+ALT+DEL)", Command = new Command((s, e) => SoftReset()) });
+            items.Add(new ButtonMenuItem() { Text = "Hard Reset", Command = new Command((s, e) => HardReset()) });
+
+            items.Add(new SeparatorMenuItem());
+
+            items.Add(new ButtonMenuItem() { Text = "Load State..." });
+            items.Add(new ButtonMenuItem() { Text = "Save State..." });
+        }
+
+        private void AddToolsItems(MenuItemCollection items) {
+            items.Add(new ButtonMenuItem() { Text = "Debugger...", Command = new Command((s, e) => ShowDebugger()) });
+            items.Add(new ButtonMenuItem() { Text = "Console...", Command = new Command((s, e) => ShowConsole()) });
+
+            items.Add(new SeparatorMenuItem());
+
+            // AsyncInvoke: let the menu close (and the surface regain focus) first
+            items.Add(new ButtonMenuItem() { Text = "Copy Text (Shift+Alt+C)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(() => {
+                if(Platform.IsMac) Focus(); // The menu bar can also be used from a tool window
+                BeginTextSelection();
+            })) });
+            items.Add(new ButtonMenuItem() { Text = "Paste Text (Shift+Alt+V)", Command = new Command((s, e) => Application.Instance.AsyncInvoke(PasteText)) });
         }
 
     }

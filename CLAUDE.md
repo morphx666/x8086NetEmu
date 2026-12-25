@@ -92,6 +92,8 @@ The repo is mid-upgrade. Guidance that overrides appearances in the tree:
   `settings.dat`; call `cpu.Run()`.
 - **Eto emulator menu is keyboard-only:** shown solely via **Shift+Alt+Home**, never attached to the
   canvas right-click/context behavior, so canvas mouse input stays available to the emulated machine.
+  On macOS the same options are also in the menu bar (`MainForm.BuildMacMenuBar`); both menus share
+  `AddEmulatorItems` and `AddToolsItems`, so add new options there.
 - **Eto mouse is hover-based and sticky:** while the cursor is over the emulator surface, hide the host
   cursor and forward all mouse events (including translating a host double-click into two full emulator
   click cycles). Once captured, input stays captured — the hidden host cursor is re-centered so it never

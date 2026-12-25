@@ -62,6 +62,8 @@ Precompiled binaries are available in [releases](https://github.com/morphx666/x8
 
 The mouse is captured while the pointer is over the emulator. To release it, push the pointer firmly past any corner of the display, or open the menu.
 
+On macOS, the emulator menu's options are also in the menu bar at the top of the screen (*Settings...* is in the application menu).
+
 ## Frontends
 
 The cross-platform [Eto.Forms](https://github.com/picoe/Eto) frontends are the main ones: `x8086NetEmuEto.Wpf` (Windows), `.Gtk` (Linux) and `.Mac` (macOS).
